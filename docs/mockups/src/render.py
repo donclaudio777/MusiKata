@@ -3101,11 +3101,19 @@ def n03_now_queue(p, outside=False):
 def n12_up_next(p):
     """The Up next popup (R7.2, #161) over Albums, from the bar's queue button: the queue as Now
     Playing has it, in the same order and opened on the song playing, on its own fill and shadow
-    as it floats over the view, with no x: a click anywhere outside it closes it."""
+    as it floats over the view, centred over the button and pointing down to it, with no x: a
+    click anywhere outside it closes it."""
     l01_albums(p)
-    qw, qh = 420, H - BAR_H - 12 - 76
-    qx, qy = W - 16 - qw, 76
+    bx, by = W - 280, H - BAR_H + 23  # the queue button: its centre, and its top
+    point = 10  # the point down to it, from the popup's foot
+    qw, qy = 420, 76
+    qx = min(W - 16 - qw, max(16, bx - qw / 2))  # centred over the button, kept in the window
+    qh = by - 4 - point - qy
     shadow(p, qx, qy, qw, qh, 14, 26)
+    p.setPen(Qt.NoPen)
+    p.setBrush(col("surface"))
+    p.drawPolygon(QPolygonF([QPointF(bx - point - 2, qy + qh - 1), QPointF(bx + point + 2, qy + qh - 1),
+                             QPointF(bx, qy + qh + point)]))
     earlier = [("PLAYED", t, "Lumen Drift · Tide Tables", n, 131)
                for t, n in (("Slack Water", "3:58"), ("Spring Tide", "4:44"), ("Ebb & Flow", "5:02"))]
     later = [(None, t, "Mara Okafor · Salt & Ember", n, 37)
