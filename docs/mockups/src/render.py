@@ -378,6 +378,10 @@ def icon(p, name, cx, cy, size=18, color="muted", sw=1.7):
         p.drawLine(P(3, 13.5), P(10, 13.5))
         p.setBrush(col(color)); p.setPen(Qt.NoPen)
         poly([(13, 11.5), (17.5, 14.5), (13, 17.5)], True)
+    elif name == "clear_queue":  # the queue's lines, an x in place of the last's end (#161)
+        for yy, x2 in ((4.5, 17), (9, 17), (13.5, 9)):
+            p.drawLine(P(3, yy), P(x2, yy))
+        p.drawLine(P(12.5, 11.5), P(17, 16)); p.drawLine(P(17, 11.5), P(12.5, 16))
     elif name == "gear":
         p.drawEllipse(P(10, 10), 2.6, 2.6)
         for i in range(8):
@@ -2817,8 +2821,7 @@ def n01_now_waveform(p):
         if cx > tx and cx + cw > qx - 32:
             cx, cy = tx, cy + 32
         cx += chip(p, cx, cy, c, "muted", "raised", 24, size=11) + 8
-    queue_panel(p, qx, 82, qw, 444 - 18 - 82, QUEUE, "Playing from Glass Harbor · 7 up next · 33 min",
-                hover=None)
+    queue_panel(p, qx, 82, qw, 444 - 18 - 82, QUEUE, hover=None)
     # the big linear waveform
     wy, wh = 470, 150
     wx, ww = 96, W - 192
@@ -2942,6 +2945,7 @@ QUEUE = [
     (None, "Lowlight", "Lumen Drift · Glass Harbor", "4:40", 11),
     (None, "Salt in the Wires", "Lumen Drift · Glass Harbor", "5:26", 11),
     (None, "Breakers", "Lumen Drift · Glass Harbor", "3:12", 11),
+    (None, "Harbor Lights (Reprise)", "Lumen Drift · Glass Harbor", "2:58", 11),
 ]
 
 
@@ -2956,18 +2960,33 @@ QUEUE_OUTSIDE = [
 QUEUE_HEAD, QUEUE_ROW, QUEUE_GAP = 22, 46, 6  # a heading, a row, and the room before a heading
 
 
-def queue_panel(p, qx, qy, qw, qh, rows, line, home=True, hover="Lanternlight"):
-    """Now Playing's queue at full size (R7.2, R11.4.3): its heading, line, Save as playlist… and
-    Clear, then its rows in their groups. `home`: scrolled as it opens (#161), the last song
-    played just under the heading Played, which is held at the list's top over the songs played
-    before it, the scroll bar saying there is more above."""
-    rect(p, qx, qy, qw, qh, 16, col("surface", 0.72), "border")
+def queue_panel(p, qx, qy, qw, qh, rows, home=True, hover="Lanternlight", title="Queue",
+                fill=col("surface", 0.72), tip=None):
+    """The queue (R7.2, R11.4.3, #161): its title, then Save as playlist… and Clear as icons, then
+    its rows in their groups, Played's and each Next's heading with its count; no border.
+    `home`: scrolled as it opens, the last song played just under the heading Played, which is
+    held at the list's top over the songs played before it, the scroll bar saying there is more
+    above. `fill` None: no panel, the rows on what is behind. `tip`: the button under the
+    pointer, its tooltip shown ("save" or "clear")."""
+    if fill is not None:
+        rect(p, qx, qy, qw, qh, 16, fill)
     ix, iw = qx + 24, qw - 48
-    bx = qx + qw - 24
-    bx -= button(p, bx - 74, qy + 22, "Clear", "quiet", w=74, h=32, size=12.5)
-    button(p, bx - 168, qy + 22, "Save as playlist…", "ghost", "playlist", w=160, h=32, size=12.5)
-    text(p, ix, qy + 18, "Queue", 18, "text", 700)
-    text(p, ix, qy + 44, line, 12, "muted", w=bx - 168 - ix - 12)
+    text(p, ix, qy + 16, title, 18, "text", 700, h=32)
+    for k, (name, ic, words) in enumerate((("clear", "clear_queue", "Take every song out but the one playing"),
+                                           ("save", "playlist", "Save the queue as a playlist"))):
+        bx = qx + qw - 24 - 32 - k * 40
+        if tip == name:
+            rect(p, bx, qy + 16, 32, 32, 8, "hover")
+        icon(p, ic, bx + 16, qy + 32, 17, "text" if tip == name else "muted")
+        if tip == name:
+            tooltip(p, bx + 32 - tw(words, 12) - 24, qy + 54, words)
+            pointer(p, bx + 18, qy + 34)
+    counts = {}
+    for sec, *_rest in rows:
+        if sec:
+            last_sec = sec
+        counts[last_sec] = counts.get(last_sec, 0) + 1
+    rows = [(f"{r[0]} ({counts[r[0]]})" if r[0] and r[0] != "NOW PLAYING" else r[0], *r[1:]) for r in rows]
     # each row's place in the list and its group; each group's heading, first row and last row
     places, of, groups, y = [], [], [], 0
     for i, (sec, *_rest) in enumerate(rows):
@@ -2979,10 +2998,10 @@ def queue_panel(p, qx, qy, qw, qh, rows, line, home=True, hover="Lanternlight"):
         places.append(y)
         of.append(groups[-1][0])
         y += QUEUE_ROW
-    ly, lh = qy + 80, qh - 90
+    ly, lh = qy + 64, qh - 74
     scroll = 0
-    if home and "PLAYED" in of:
-        last = max(i for i, g in enumerate(of) if g == "PLAYED")
+    if home and any(g.startswith("PLAYED") for g in of):
+        last = max(i for i, g in enumerate(of) if g.startswith("PLAYED"))
         scroll = max(0, min(y - lh, places[last] - QUEUE_HEAD))
     # the heading held at the list's top (#161): its bottom edge between its group's first row's
     # top and its last's; the rows go under it
@@ -2992,12 +3011,13 @@ def queue_panel(p, qx, qy, qw, qh, rows, line, home=True, hover="Lanternlight"):
         if head < scroll and bottom - QUEUE_HEAD > head:
             held = (sec, ly + bottom - QUEUE_HEAD - scroll)
     p.save()
-    p.setClipRect(QRectF(qx, max(ly, held[1] + QUEUE_HEAD) if held else ly, qw, lh))
+    top = max(ly, held[1] + QUEUE_HEAD) if held else ly
+    p.setClipRect(QRectF(qx, top, qw, ly + lh - top))
     for sec, head, _first, _last in groups:
         text(p, ix, ly + head - scroll, sec, 10.5, "faint", 700, h=20)
     for i, (sec, title, sub_, length, seed) in enumerate(rows):
         yy = ly + places[i] - scroll
-        now, played = of[i] == "NOW PLAYING", of[i] == "PLAYED"
+        now, played = of[i] == "NOW PLAYING", of[i].startswith("PLAYED")
         hovered = title == hover
         if now:
             rect(p, ix - 10, yy, iw + 20, 44, 10, "accentSoft")
@@ -3056,12 +3076,40 @@ def n03_now_queue(p, outside=False):
     # the queue, full size (R7.2), as it opens: the last song played just under Played (#161)
     qx, qy = 480, 82
     queue_panel(p, qx, qy, W - qx - 40, H - BAR_H - qy - 22, QUEUE_OUTSIDE if outside else QUEUE,
-                "Opened from Downloads · 2 up next · 9 min" if outside
-                else "Playing from Glass Harbor · 7 up next · 33 min", home=not outside)
+                home=not outside, tip=None if outside else "save")
     if outside:
         nowbar(p, np_open=True, title="Harbor Lights", artist="Mara Okafor — not in your library", seed=211, pos=0.38)
     else:
         nowbar(p, np_open=True, sleep="23:40")
+
+
+UP_NEXT = [  # Up next's order (R7.2): the song playing, the songs to come, the songs played latest first
+    ("NOW PLAYING", "Signal Fires", "Lumen Drift · Glass Harbor", "4:18", 11),
+    ("NEXT · ADDED BY YOU", "Neap Tide", "Lumen Drift · Tide Tables", "4:31", 131),
+    (None, "Lanternlight", "Mara Okafor · Salt & Ember", "5:06", 37),
+    ("NEXT FROM GLASS HARBOR", "Undertow", "Lumen Drift · Glass Harbor", "6:03", 11),
+    (None, "Parallax", "Lumen Drift · Glass Harbor", "3:55", 11),
+    (None, "Lowlight", "Lumen Drift · Glass Harbor", "4:40", 11),
+    (None, "Salt in the Wires", "Lumen Drift · Glass Harbor", "5:26", 11),
+    (None, "Breakers", "Lumen Drift · Glass Harbor", "3:12", 11),
+    ("PLAYED", "Small Hours", "Lumen Drift · Glass Harbor", "3:47", 11),
+    (None, "Glass Harbor", "Lumen Drift · Glass Harbor", "5:11", 11),
+    (None, "Tidewater", "Lumen Drift · Glass Harbor", "4:02", 11),
+]
+
+
+def n12_up_next(p):
+    """The Up next popup (R7.2, #161) over Albums, from the bar's queue button: the queue as Now
+    Playing has it, in its own order and from its top, with no x: a click anywhere outside it
+    closes it, as the pointer is about to do."""
+    l01_albums(p)
+    qw, qh = 420, H - BAR_H - 12 - 76
+    qx, qy = W - 16 - qw, 76
+    shadow(p, qx, qy, qw, qh, 14, 26)
+    queue_panel(p, qx, qy, qw, qh, UP_NEXT, home=False, hover="Parallax", title="Up next", fill=col("surface"),
+                tip="clear")
+    rect(p, W - 296, H - BAR_H + 23, 32, 36, 8, "hover")  # the queue button, lit while it is open
+    icon(p, "queue", W - 280, H - BAR_H + 41, 18, "text")
 
 
 def n07_now_not_in_library(p):
@@ -4867,6 +4915,7 @@ SCREENS = {
     "N06-equalizer-graphic": n06_equalizer_graphic,
     "N07-now-playing-not-in-library": n07_now_not_in_library,
     "N11-now-playing-3d-analyzer-at-rest": n11_now_3d_at_rest,
+    "N12-up-next": n12_up_next,
     "S01-settings-tags": s01_settings,
     "S04-settings-first-start": s04_settings_first_start,
     "S05-settings-appearance": s05_settings_appearance,
