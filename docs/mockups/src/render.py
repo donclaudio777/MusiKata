@@ -2825,7 +2825,7 @@ def n01_now_waveform(p):
     # the big linear waveform
     wy, wh = 470, 150
     wx, ww = 96, W - 192
-    rect(p, wx - 16, wy - 26, ww + 32, wh + 60, 16, col("surface", 0.6), "border")
+    # no panel: the waveform and its marks on the view, as the queue is (#161)
     pos = 0.38
     waveform(p, wx, wy, ww, wh, pos, seed=11, bar=3, gap=1.6, dim="#2a2f3b")
     rect(p, wx + ww * pos - 1, wy - 12, 2, wh + 24, 1, "text")
