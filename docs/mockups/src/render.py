@@ -2976,18 +2976,19 @@ def group_words(rows):
     return words
 
 
-def queue_panel(p, qx, qy, qw, qh, rows, home=True, hover="Lanternlight", fill=None, tip=None):
+def queue_panel(p, qx, qy, qw, qh, rows, home=True, hover="Lanternlight", fill=None, tip=None, tools=True):
     """The queue (R7.2, R11.4.3, #161): Save as playlist… and Clear as icons at its top right,
     then its songs in three groups, Played, Now playing and Coming up, Played's and Coming up's
     heading with its songs' count and time; no title, no border.
     `home`: scrolled as it opens, the last song played just under the heading Played, which is
     held at the list's top over the songs played before it, the scroll bar saying there is more
     above. `fill` None: no panel, the rows on what is behind. `tip`: the button under the
-    pointer, its tooltip shown ("save" or "clear")."""
+    pointer, its tooltip shown ("save" or "clear"). `tools` False: no buttons, the list from its
+    top (the Up next popup)."""
     if fill is not None:
         rect(p, qx, qy, qw, qh, 16, fill)
     ix, iw = qx + 24, qw - 48
-    for k, (name, ic, words) in enumerate((("clear", "clear_queue", "Take every song out but the one playing"),
+    for k, (name, ic, words) in [] if not tools else enumerate((("clear", "clear_queue", "Take every song out but the one playing"),
                                            ("save", "playlist", "Save the queue as a playlist"))):
         bx = qx + qw - 24 - 32 - k * 40
         if tip == name:
@@ -3008,7 +3009,7 @@ def queue_panel(p, qx, qy, qw, qh, rows, home=True, hover="Lanternlight", fill=N
         places.append(y)
         of.append(groups[-1][0])
         y += QUEUE_ROW
-    ly, lh = qy + 58, qh - 68
+    ly, lh = (qy + 58, qh - 68) if tools else (qy + 14, qh - 24)
     scroll = 0
     if home and "PLAYED" in of:
         last = max(i for i, g in enumerate(of) if g == "PLAYED")
@@ -3100,9 +3101,10 @@ def n03_now_queue(p, outside=False):
 
 def n12_up_next(p):
     """The Up next popup (R7.2, #161) over Albums, from the bar's queue button: the queue as Now
-    Playing has it, in the same order and opened on the song playing, on its own fill and shadow
-    as it floats over the view, centred over the button and pointing down to it, with no x: a
-    click anywhere outside it closes it."""
+    Playing has it, in the same order and opened on the song playing, without its buttons (Save
+    as playlist… and Clear are Now Playing's), on its own fill and shadow as it floats over the
+    view, centred over the button and pointing down to it, with no x: a click anywhere outside
+    it closes it."""
     l01_albums(p)
     bx, by = W - 280, H - BAR_H + 23  # the queue button: its centre, and its top
     point = 10  # the point down to it, from the popup's foot
@@ -3119,7 +3121,7 @@ def n12_up_next(p):
     later = [(None, t, "Mara Okafor · Salt & Ember", n, 37)
              for t, n in (("Ember Line", "4:12"), ("Salt Road", "3:49"), ("Low Fire", "5:20"))]
     rows = earlier + [(None, *r[1:]) if r[0] == "PLAYED" else r for r in QUEUE] + later  # a longer evening
-    queue_panel(p, qx, qy, qw, qh, rows, hover="Parallax", fill=col("surface"), tip="clear")
+    queue_panel(p, qx, qy, qw, qh, rows, hover="Parallax", fill=col("surface"), tools=False)
     rect(p, W - 296, H - BAR_H + 23, 32, 36, 8, "hover")  # the queue button, lit while it is open
     icon(p, "queue", W - 280, H - BAR_H + 41, 18, "text")
 
