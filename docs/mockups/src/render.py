@@ -367,6 +367,12 @@ def icon(p, name, cx, cy, size=18, color="muted", sw=1.7):
     elif name == "cube":
         poly([(10, 2.5), (17, 6.3), (17, 13.7), (10, 17.5), (3, 13.7), (3, 6.3)])
         p.drawPolyline(QPolygonF([P(3, 6.3), P(10, 10), P(17, 6.3)])); p.drawLine(P(10, 10), P(10, 17.5))
+    elif name == "radial":   # the radial analyzer (#170): a disc, rays round it
+        p.drawEllipse(P(10, 10), 3.2, 3.2)
+        for k in range(8):
+            a = k * math.pi / 4
+            r1 = 7.6 if k % 2 else 9
+            p.drawLine(P(10 + 5.4 * math.cos(a), 10 + 5.4 * math.sin(a)), P(10 + r1 * math.cos(a), 10 + r1 * math.sin(a)))
     elif name == "playnext":   # Play next (#152): a short list, a small play mark on its top line
         p.setBrush(col(color)); p.setPen(Qt.NoPen)
         poly([(3, 3), (8, 6), (3, 9)], True)
@@ -2781,7 +2787,7 @@ def g01_genres(p):
     nowbar(p)
 
 
-VIZ = (("Waveform", "wave"), ("3D analyzer", "cube"), ("No visualization", "nowave"))
+VIZ = (("Waveform", "wave"), ("3D analyzer", "cube"), ("Radial analyzer", "radial"), ("No visualization", "nowave"))
 
 
 DD_W, LY_W, EQ_W = 236, 100, 40
@@ -2809,12 +2815,12 @@ def np_top(p, on, menu=False, lyrics=False, eq=False):
 def viz_menu(p, on):
     """The drop-down's menu, open; drawn last so it lies over the view."""
     dx, dw = DD_X, DD_W
-    mh = 16 + 3 * 36
+    mh = 16 + len(VIZ) * 36
     shadow(p, dx, 56, dw, mh, 10, 14)
     rect(p, dx, 56, dw, mh, 10, "raised", "borderStrong")
     for i, (l2, i2) in enumerate(VIZ):
         yy = 64 + i * 36
-        if i == 2:
+        if i == len(VIZ) - 1:
             rect(p, dx + 6, yy, dw - 12, 34, 7, "hover")
         icon(p, i2, dx + 24, yy + 17, 15, "accentHi" if i == on else "muted")
         text(p, dx + 44, yy, l2, 13, "text", 600 if i == on else 400, h=34)
@@ -2929,6 +2935,122 @@ def n11_now_3d_at_rest(p):
     base = H - 70
     k = (base - N02_TOP) / (N02_BASE - N02_TOP)   # the box's growth, the drawing scaled with it
     analyzer_3d(p, base, N02_TOP + (N02_HORIZON - N02_TOP) * k, N02_AMP * k)
+    rect(p, 0, H - 3, W, 3, 0, col("#000000", 0.4))
+    rect(p, 0, H - 3, W * 0.38, 3, 0, grad(0, 0, W * 0.38, 0, [(0, "cyan"), (0.6, "accent"), (1, "pink")]))
+
+
+def closed_curve(pts):
+    """A smooth closed curve through `pts` (Catmull-Rom), one cubic per pair of neighbours: the
+    segments, so each can take its own colour."""
+    n = len(pts)
+    segs = []
+    for i in range(n):
+        p0, p1, p2, p3 = pts[i - 1], pts[i], pts[(i + 1) % n], pts[(i + 2) % n]
+        c1 = QPointF(p1.x() + (p2.x() - p0.x()) / 6, p1.y() + (p2.y() - p0.y()) / 6)
+        c2 = QPointF(p2.x() - (p3.x() - p1.x()) / 6, p2.y() - (p3.y() - p1.y()) / 6)
+        seg = QPainterPath(p1); seg.cubicTo(c1, c2, p2)
+        segs.append(seg)
+    return segs
+
+
+RADIAL_BANDS = 96
+
+
+def radial_analyzer(p, cx, cy, R, reach, pos=0.38, mirrored=False, seed=12):
+    """The radial analyzer (#170), the Disc mini player's (R15.3) grown to fill the view: the cover
+    as a disc of radius `R` in its progress ring, the spectrum as rays round it, low to high
+    clockwise from the top (or, `mirrored`, low at the top down both sides to high at the foot),
+    each ray in its band's colour along the gradient (R6.2), and their tips joined into one curve,
+    each stretch of it in the colour of the rays it joins; a full band reaches `reach` beyond the
+    rays' start."""
+    vals = spectrum_values(RADIAL_BANDS // 2 if mirrored else RADIAL_BANDS, seed)
+    if mirrored:
+        vals = vals + vals[::-1]
+    n = len(vals)
+    freq = [min(i, n - 1 - i) / (n / 2 - 1) if mirrored else i / (n - 1) for i in range(n)]
+    r0 = R + 14
+    angles = [-math.pi / 2 + (i + 0.5) / n * 2 * math.pi for i in range(n)]
+    tips = []
+    for i, v in enumerate(vals):
+        a = angles[i]
+        r1 = r0 + 4 + v * reach
+        tips.append(QPointF(cx + r1 * math.cos(a), cy + r1 * math.sin(a)))
+    # a faint glow inside the curve, then the rays, then the curve over their tips
+    whole = QPainterPath(tips[0])
+    for seg in closed_curve(tips):
+        whole.connectPath(seg)
+    whole.closeSubpath()
+    g = QRadialGradient(cx, cy, r0 + reach)
+    g.setColorAt(0, col("accent", 0.0)); g.setColorAt(r0 / (r0 + reach), col("accent", 0.10))
+    g.setColorAt(1, col("cyan", 0.03))
+    p.setPen(Qt.NoPen); p.setBrush(g); p.drawPath(whole)
+    for i, v in enumerate(vals):
+        a = angles[i]
+        c = theme_colour(freq[i]); c.setAlphaF(0.75)
+        p.setPen(QPen(c, 2.2, Qt.SolidLine, Qt.RoundCap))
+        p.drawLine(QPointF(cx + r0 * math.cos(a), cy + r0 * math.sin(a)), tips[i])
+    p.setBrush(Qt.NoBrush)
+    for i, seg in enumerate(closed_curve(tips)):
+        c = theme_colour((freq[i] + freq[(i + 1) % n]) / 2)
+        p.setPen(QPen(c, 2.6, Qt.SolidLine, Qt.RoundCap))
+        p.drawPath(seg)
+    # the progress ring and the disc, as the Disc's
+    p.setPen(QPen(col("borderStrong"), 3)); p.drawEllipse(QPointF(cx, cy), R + 6, R + 6)
+    p.setPen(QPen(col("progress"), 3, Qt.SolidLine, Qt.RoundCap))
+    p.drawArc(QRectF(cx - R - 6, cy - R - 6, 2 * R + 12, 2 * R + 12), 90 * 16, int(-pos * 360 * 16))
+    p.save()
+    disc = QPainterPath(); disc.addEllipse(QPointF(cx, cy), R, R)
+    p.setClipPath(disc)
+    art(p, cx - R, cy - R, 2 * R, 11, 0, border=False)
+    for k in range(3):
+        p.setPen(QPen(col("#000000", 0.18), 1)); p.drawEllipse(QPointF(cx, cy), R * (0.55 + k * 0.14), R * (0.55 + k * 0.14))
+    p.restore()
+    rect(p, cx - R * 0.2, cy - R * 0.2, R * 0.4, R * 0.4, R * 0.2, col("#000000", 0.35))
+    rect(p, cx - R * 0.08, cy - R * 0.08, R * 0.16, R * 0.16, R * 0.08, "#0b0c12")
+
+
+RADIAL_R = 0.2 * H / 2   # the disc: 20 % of the window across (of its shorter side)
+
+
+def radial_backdrop(p, h):
+    rect(p, 0, 0, W, h, 0, grad(0, 0, 0, h, [(0, "#0b0c12"), (1, "#141027")]))
+
+
+def n13_now_radial(p, mirrored=False):
+    """Now Playing's radial analyzer (#170): the picker open on it; the disc in the middle of the
+    view, the rays and their curve round it, the song's card and the gear's box as the 3D
+    analyzer's (R11.4.2)."""
+    window(p)
+    window_buttons(p)
+    radial_backdrop(p, H - BAR_H)
+    np_top(p, 2, menu=not mirrored)
+    cx, cy = W / 2, (66 + H - BAR_H) / 2
+    radial_analyzer(p, cx, cy, RADIAL_R, cy - 66 - RADIAL_R - 30, mirrored=mirrored)
+    rect(p, 28, 64, 300, 70, 12, col("surface", 0.75), "border")
+    art(p, 40, 76, 46, 11, 6)
+    text(p, 98, 78, "Signal Fires", 14, "text", 600, w=220)
+    text(p, 98, 100, "Lumen Drift · Glass Harbor", 12, "muted", w=220)
+    rect(p, W - 228, 64, 200, 34, 10, col("surface", 0.75), "border")
+    text(p, W - 216, 64, "Bands: 96", 12, "muted", h=34)
+    icon(p, "gear", W - 46, 81, 15, "muted")
+    if not mirrored:
+        viz_menu(p, 2)
+    nowbar(p, np_open=True)
+
+
+def n15_now_radial_mirrored(p):
+    """Option B for #170's order of the bands: low at the top, down both sides to high at the foot,
+    so the curve has no step where the highest band meets the lowest."""
+    n13_now_radial(p, mirrored=True)
+
+
+def n14_now_radial_at_rest(p):
+    """N13 at rest, as N11 is N02's: only the analyzer, the bar slid away, the view grown into its
+    room, the thin gradient progress line along the bottom edge."""
+    window(p)
+    radial_backdrop(p, H)
+    cx, cy = W / 2, H / 2
+    radial_analyzer(p, cx, cy, RADIAL_R, cy - RADIAL_R - 50)
     rect(p, 0, H - 3, W, 3, 0, col("#000000", 0.4))
     rect(p, 0, H - 3, W * 0.38, 3, 0, grad(0, 0, W * 0.38, 0, [(0, "cyan"), (0.6, "accent"), (1, "pink")]))
 
@@ -4957,6 +5079,9 @@ SCREENS = {
     "N07-now-playing-not-in-library": n07_now_not_in_library,
     "N08-up-next": n08_up_next,
     "N11-now-playing-3d-analyzer-at-rest": n11_now_3d_at_rest,
+    "N13-now-playing-radial-analyzer": n13_now_radial,
+    "N14-now-playing-radial-analyzer-at-rest": n14_now_radial_at_rest,
+    "N15-now-playing-radial-mirrored": n15_now_radial_mirrored,
     "S01-settings-tags": s01_settings,
     "S04-settings-first-start": s04_settings_first_start,
     "S05-settings-appearance": s05_settings_appearance,
