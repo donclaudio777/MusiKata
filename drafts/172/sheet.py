@@ -128,19 +128,46 @@ R.VIZ = (("Waveform", "wave"), ("3D analyzer", "cube"), None,
 R.VIZ_ICON = dict(v for v in R.VIZ if v)
 
 
+UNIT = 300          # the figure's own radius in the full window, px: inside it the flower, beyond it the rings
+DENSITY = 0.053     # grains a square px, as C1's round plate had them
+
+
+def open_sand(note, vw, vh, seed=4):
+    """The rimless figure (#172 B) over a vw x vh view: the grains in plate units, and the box."""
+    ax, ay = vw / 2 / UNIT, vh / 2 / UNIT
+    key = ("open", note, vw, vh)
+    if key not in _cache:
+        rows = 241
+        cols = int(rows * ax / ay)
+        z = plate.open_field(FIG[note], ax, ay, cols, rows)
+        rng = np.random.default_rng(seed)
+        count = int(DENSITY * vw * vh)
+        start = np.c_[rng.uniform(-ax, ax, count), rng.uniform(-ay, ay, count)]
+        _cache[key] = plate.settle(start, z, 500, rng, box=(ax, ay))
+    return _cache[key]
+
+
+def open_backdrop(p, cx, cy, vh):
+    g = QRadialGradient(cx, cy, vh * 0.75)
+    g.setColorAt(0, col("accent", 0.09)); g.setColorAt(1, col("accent", 0.0))
+    p.setPen(Qt.NoPen); p.setBrush(g); p.drawEllipse(QPointF(cx, cy), vh * 0.75, vh * 0.75)
+
+
 def c1_now_playing(p, menu=False):
-    """Now Playing with Cymatic picked: the plate in the middle of the view; `menu`, the picker open."""
+    """Now Playing with Cymatic (B): the round figure with no rim, rippling out to the view's edges;
+    the song's card and the gear's box over it; `menu`, the picker open."""
     window(p)
     vh = H - R.BAR_H
     R.radial_backdrop(p, vh)
-    rad = vh / 2 - 46
-    cx, cy = W / 2, vh / 2 + 14
-    plate_disc(p, cx, cy, rad)
-    draw_sand(p, cx, cy, rad, sand("A", 16000), 1.5)
+    cx, cy = W / 2, vh / 2
+    open_backdrop(p, cx, cy, vh)
+    p.save(); p.setClipRect(QRectF(0, 0, W, vh))
+    draw_sand(p, cx, cy, UNIT, open_sand("A", W, vh), 1.5)
+    p.restore()
     window_buttons(p)
     np_top(p, "Cymatic", menu=menu)
     np_song_card(p)
-    R.np_gear_box(p, "Grains: 16,000", tw("Grains: 16,000", 12) + 62)
+    R.np_gear_box(p, "Grains: 48,000", tw("Grains: 48,000", 12) + 62)
     if menu:
         viz_menu(p, "Cymatic")
     nowbar(p, np_open=True)
@@ -223,15 +250,26 @@ def c4_change(p):
             R.icon(p, "chev_right", cx + cw / 2, cy, 14, "faint")
 
 
-def mini_cymatic(p, x, y, style="sand", w=264, h=320):
-    """A Cymatic mini player layout, laid out as Radial's: the plate in the disc's place."""
+MINI_WHOLE = 96     # the radial layouts' whole radius: ring 45, gap 8, rays to 39 (M05)
+
+
+def radial_cymatic_disc(p, cx, cy, note="D♯"):
+    """The Radial cymatic disc (#172): the plate half the whole's radius, its sand in the ring's
+    place, the radial layouts' 72 rays round it (M05's sizes)."""
+    rp, gap = MINI_WHOLE * 0.5, 6
+    keep = R.inner_ring
+    R.inner_ring = lambda *a, **k: None
+    radial_analyzer(p, cx, cy, rp, MINI_WHOLE - rp - gap - 3, "wave", bands=72, gap=gap, k=0.75)
+    R.inner_ring = keep
+    plate_disc(p, cx, cy, rp - 1)
+    draw_sand(p, cx, cy, rp - 1, sand(note, 2000, jitter=0.009), 0.8)
+
+
+def mini_radial_cymatic(p, x, y, w=264, h=320):
+    """The Radial cymatic layout, laid out as the other radial layouts (M05)."""
     mini_window(p, x, y, w, h, 22, "side")
-    cx, cy, rad = x + w / 2, y + 108, 84
-    plate_disc(p, cx, cy, rad)
-    if style == "sand":
-        draw_sand(p, cx, cy, rad, sand("A", 3000), 1.0)
-    else:
-        draw_lines(p, cx, cy, rad, "A", 241)
+    cx = x + w / 2
+    radial_cymatic_disc(p, cx, y + 108)
     R.mini_chrome(p, x, y, w)
     text(p, x, y + 208, "Signal Fires", 16, "text", 700, w=w, align="center")
     text(p, x, y + 232, "Lumen Drift · Glass Harbor", 12, "muted", w=w, align="center")
@@ -241,23 +279,30 @@ def mini_cymatic(p, x, y, style="sand", w=264, h=320):
     R.mini_controls(p, y + 290, (cx - 76, cx - 40, cx, cx + 40, cx + 76, cx + 110), r=18)
 
 
-def c5_mini(p):
+def c7_mini(p):
+    """Radial cymatic beside Radial wave at the same size, and its disc twice as large."""
     R.desktop(p)
-    gap = 80
-    x0 = (W - 2 * 264 - gap) / 2
-    for i, (style, name, what) in enumerate((("sand", "Cymatic", "sand (A)"), ("lines", "Cymatic", "lines (B)"))):
-        x = x0 + i * (264 + gap)
-        R.mini_label(p, x, 212, None, name, what, 264)
-        mini_cymatic(p, x, 240, style)
+    x1, x2, x3, y0 = 96, 400, 744, 200
+    R.mini_label(p, x1, y0 - 28, None, "Radial wave", "for comparison (M05)", 264)
+    R.mini_radial(p, x1, y0, "wave")
+    R.mini_label(p, x2, y0 - 28, None, "Radial cymatic", "sand in the ring, rays round it", 264)
+    mini_radial_cymatic(p, x2, y0)
+    R.mini_label(p, x3, y0 - 28, None, "Radial cymatic", "its disc at twice the size", 440)
+    zw = 440
+    rect(p, x3, y0, zw, zw, 22, "side", "border")
+    p.save()
+    p.translate(x3 + zw / 2, y0 + zw / 2); p.scale(2, 2)
+    radial_cymatic_disc(p, 0, 0)
+    p.restore()
 
 
 def c6_at_rest(p):
-    """Now Playing at rest: only the plate, the bar slid away, the thin progress line."""
+    """Now Playing at rest: only the figure, the bar slid away, the view the whole window, the
+    figure its size at the middle; the thin progress line."""
     window(p)
     R.radial_backdrop(p, H)
-    rad = H / 2 - 40
-    plate_disc(p, W / 2, H / 2, rad)
-    draw_sand(p, W / 2, H / 2, rad, sand("G", 18000), 1.5)
+    open_backdrop(p, W / 2, H / 2, H)
+    draw_sand(p, W / 2, H / 2, UNIT, open_sand("G", W, H), 1.5)
     R.rest_progress(p)
 
 
@@ -268,7 +313,7 @@ SHEETS = {
     "C4-cymatic-figures": c3_figures,
     "C5-cymatic-chord-change": c4_change,
     "C6-cymatic-at-rest": c6_at_rest,
-    "C7-mini-player-cymatic": c5_mini,
+    "C7-mini-player-radial-cymatic": c7_mini,
 }
 
 

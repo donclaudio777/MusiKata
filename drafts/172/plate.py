@@ -38,6 +38,22 @@ def field(parts, grid=None):
     return z / np.abs(z[r <= 1]).max()
 
 
+def open_field(parts, ax, ay, cols, rows):
+    """A figure with no rim: the round plate's modes carried on past r = 1 out to a box
+    [-ax, ax] x [-ay, ay] (plate units), the outer rings evened up (Bessel waves fade as 1/sqrt(r)),
+    so the figure keeps rippling out to the window's edges."""
+    X, Y = np.meshgrid(np.linspace(-ax, ax, cols), np.linspace(-ay, ay, rows))
+    r = np.hypot(X, Y)
+    t = np.arctan2(X, -Y)
+    rs = np.linspace(0, float(r.max()) + 0.01, 4001)
+    z = 0
+    for n, m, w, ph in parts:
+        k = zeros(n, m)[m - 1] * 0.96
+        z = z + w * np.interp(r, rs, jn(n, k * rs)) * np.cos(n * t + ph)
+    z = z * np.sqrt(np.maximum(r, 0.6))
+    return z / np.abs(z).max()
+
+
 def square_field(n, m):
     g = np.linspace(-1, 1, GRID)
     X, Y = np.meshgrid((g + 1) / 2, (g + 1) / 2)
@@ -51,22 +67,28 @@ def scatter(count, rng, square=False):
     return np.c_[r * np.sin(a), -r * np.cos(a)]
 
 
-def settle(pts, z, steps, rng, rate=0.008, jitter=0.012, floor=0.8, loose=0.15, square=False):
+def settle(pts, z, steps, rng, rate=0.008, jitter=0.012, floor=0.8, loose=0.15, square=False, box=None):
     """Sand on a shaking plate: each grain slides down the plate's motion (z squared) toward the
     still lines and hops at random, harder where the plate moves more; a share of `loose` grains
-    hop three times as hard, so the lines stay sandy, with strays across the plate."""
+    hop three times as hard, so the lines stay sandy, with strays across the plate. `box` (ax, ay):
+    z spans [-ax, ax] x [-ay, ay] and the grains stay in it; otherwise z spans [-1, 1]^2."""
     pts = pts.copy()
     kick = np.where(np.random.default_rng(11).random(len(pts)) < loose, 3.0, 1.0)
+    rows, cols = z.shape
+    ax, ay = box or (1.0, 1.0)
     e = z * z
-    gy, gx = np.gradient(e, 2 / (GRID - 1))
+    gy, gx = np.gradient(e, 2 * ay / (rows - 1), 2 * ax / (cols - 1))
     for s in range(steps):
-        ij = np.clip(((pts + 1) / 2 * (GRID - 1)).round().astype(int), 0, GRID - 1)
-        a = np.abs(z[ij[:, 1], ij[:, 0]])
-        g = np.c_[gx[ij[:, 1], ij[:, 0]], gy[ij[:, 1], ij[:, 0]]]
+        ci = np.clip(((pts[:, 0] + ax) / (2 * ax) * (cols - 1)).round().astype(int), 0, cols - 1)
+        ri = np.clip(((pts[:, 1] + ay) / (2 * ay) * (rows - 1)).round().astype(int), 0, rows - 1)
+        a = np.abs(z[ri, ci])
+        g = np.c_[gx[ri, ci], gy[ri, ci]]
         n = np.hypot(g[:, 0], g[:, 1])[:, None] + 1e-6
         pts += -rate * g / np.maximum(n, 1.0) * 0.5 - 0.004 * g / n * (a[:, None] > 0.02)
         pts += rng.normal(0, 1, pts.shape) * (jitter * kick * (floor + a))[:, None]
-        if square:
+        if box:
+            pts[:, 0] = np.clip(pts[:, 0], -ax, ax); pts[:, 1] = np.clip(pts[:, 1], -ay, ay)
+        elif square:
             pts = np.clip(pts, -0.995, 0.995)
         else:
             r = np.hypot(pts[:, 0], pts[:, 1])
