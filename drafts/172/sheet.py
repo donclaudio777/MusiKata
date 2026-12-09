@@ -35,7 +35,7 @@ FIG = {
 _cache = {}
 
 
-def sand(note, count, seed=4, steps=420, jitter=0.0025, start=None, z=None):
+def sand(note, count, seed=4, steps=500, jitter=0.012, start=None, z=None):
     key = (note, count, seed, steps, jitter, start is None)
     if start is None and key in _cache:
         return _cache[key]
@@ -55,17 +55,22 @@ def grain_colour(x, y, alpha):
     return c
 
 
-def draw_sand(p, cx, cy, rad, pts, size=1.3, alpha=0.9, buckets=36):
+GRAINS = ((0.75, 0.55), (1.0, 0.9), (1.35, 0.8))   # grain sizes (times `size`) and brightness, mixed as sand is
+
+
+def draw_sand(p, cx, cy, rad, pts, size=1.3, alpha=1.0, buckets=36):
     t = np.abs(np.arctan2(pts[:, 0], -pts[:, 1])) / math.pi
     b = np.minimum((t * buckets).astype(int), buckets - 1)
+    kind = np.arange(len(pts)) % len(GRAINS)
     for k in range(buckets):
-        sel = pts[b == k]
-        if not len(sel):
-            continue
-        c = theme_colour((k + 0.5) / buckets)
-        c.setAlphaF(alpha)
-        p.setPen(QPen(c, size, Qt.SolidLine, Qt.RoundCap))
-        p.drawPoints(QPolygonF([QPointF(cx + x * rad, cy + y * rad) for x, y in sel]))
+        for g, (gs, ga) in enumerate(GRAINS):
+            sel = pts[(b == k) & (kind == g)]
+            if not len(sel):
+                continue
+            c = theme_colour((k + 0.5) / buckets)
+            c.setAlphaF(alpha * ga)
+            p.setPen(QPen(c, size * gs, Qt.SolidLine, Qt.RoundCap))
+            p.drawPoints(QPolygonF([QPointF(cx + x * rad, cy + y * rad) for x, y in sel]))
 
 
 def plate_disc(p, cx, cy, rad, square=False):
@@ -131,7 +136,7 @@ def c1_now_playing(p, menu=False):
     rad = vh / 2 - 46
     cx, cy = W / 2, vh / 2 + 14
     plate_disc(p, cx, cy, rad)
-    draw_sand(p, cx, cy, rad, sand("A", 16000, jitter=0.005), 1.5)
+    draw_sand(p, cx, cy, rad, sand("A", 16000), 1.5)
     window_buttons(p)
     np_top(p, "Cymatic", menu=menu)
     np_song_card(p)
@@ -168,7 +173,7 @@ def c2_styles(p):
         else:
             rng = np.random.default_rng(5)
             z = plate.square_field(3, 5)
-            pts = plate.settle(plate.scatter(7000, rng, True), z / np.abs(z).max(), 420, rng, square=True)
+            pts = plate.settle(plate.scatter(7000, rng, True), z / np.abs(z).max(), 500, rng, square=True)
             rs = rad * 0.86
             plate_disc(p, cx, cy, rs, square=True); draw_sand(p, cx, cy, rs, pts, 1.3)
         text(p, ox + 20, oy + 14, f"{letter}  {name}", 15, "text", 700)
@@ -200,11 +205,11 @@ def c4_change(p):
     rng = np.random.default_rng(9)
     zc, zf = plate.field(FIG["C"]), plate.field(FIG["F"])
     a = sand("C", 5000)
-    kick = a + rng.normal(0, 0.06, a.shape)
+    kick = a + rng.normal(0, 0.08, a.shape)
     r = np.hypot(kick[:, 0], kick[:, 1]); kick[r > 0.99] *= (0.99 / r[r > 0.99])[:, None]
-    mid = plate.settle(kick, zf, 7, rng, rate=0.006, jitter=0.008)
-    late = plate.settle(mid, zf, 22, rng, rate=0.01, jitter=0.005)
-    done = plate.settle(late, zf, 300, rng)
+    mid = plate.settle(kick, zf, 7, rng, rate=0.006, jitter=0.02)
+    late = plate.settle(mid, zf, 22, rng, rate=0.008, jitter=0.016)
+    done = plate.settle(late, zf, 400, rng)
     frames = (("0.0 s", "on C, settled", a), ("0.1 s", "the beat shakes it", kick),
               ("0.3 s", "drifting to F", mid), ("0.6 s", "nearly there", late), ("1.0 s", "on F, settled", done))
     cw = (W - 64) / 5
@@ -252,7 +257,7 @@ def c6_at_rest(p):
     R.radial_backdrop(p, H)
     rad = H / 2 - 40
     plate_disc(p, W / 2, H / 2, rad)
-    draw_sand(p, W / 2, H / 2, rad, sand("G", 18000, jitter=0.005), 1.5)
+    draw_sand(p, W / 2, H / 2, rad, sand("G", 18000), 1.5)
     R.rest_progress(p)
 
 

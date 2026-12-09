@@ -51,10 +51,12 @@ def scatter(count, rng, square=False):
     return np.c_[r * np.sin(a), -r * np.cos(a)]
 
 
-def settle(pts, z, steps, rng, rate=0.02, jitter=0.0025, square=False):
+def settle(pts, z, steps, rng, rate=0.008, jitter=0.012, floor=0.8, loose=0.15, square=False):
     """Sand on a shaking plate: each grain slides down the plate's motion (z squared) toward the
-    still lines and hops at random, harder where the plate moves more, so grains gather on the lines."""
+    still lines and hops at random, harder where the plate moves more; a share of `loose` grains
+    hop three times as hard, so the lines stay sandy, with strays across the plate."""
     pts = pts.copy()
+    kick = np.where(np.random.default_rng(11).random(len(pts)) < loose, 3.0, 1.0)
     e = z * z
     gy, gx = np.gradient(e, 2 / (GRID - 1))
     for s in range(steps):
@@ -63,7 +65,7 @@ def settle(pts, z, steps, rng, rate=0.02, jitter=0.0025, square=False):
         g = np.c_[gx[ij[:, 1], ij[:, 0]], gy[ij[:, 1], ij[:, 0]]]
         n = np.hypot(g[:, 0], g[:, 1])[:, None] + 1e-6
         pts += -rate * g / np.maximum(n, 1.0) * 0.5 - 0.004 * g / n * (a[:, None] > 0.02)
-        pts += rng.normal(0, 1, pts.shape) * (jitter * (0.3 + a))[:, None]
+        pts += rng.normal(0, 1, pts.shape) * (jitter * kick * (floor + a))[:, None]
         if square:
             pts = np.clip(pts, -0.995, 0.995)
         else:
