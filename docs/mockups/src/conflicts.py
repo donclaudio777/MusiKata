@@ -516,6 +516,43 @@ def pins(P, screen):
     return {i for i, r in enumerate(P["rows"]) if r[0] != "group" and screen in r[1]}
 
 
+def row_order(P, screen):
+    """The panel's rows in the owner's order, within each group: the pinned row (this computer's own
+    choice) first, then the row every computer holds now (the checked one, if it isn't the pinned
+    one), then the rest, the latest change first (`latest`, the computers latest first; else as
+    written). Where nothing is pinned it starts with the row held now."""
+    here = pins(P, screen)
+
+    def rank(i):
+        late = [P["latest"].index(c) for c in P["rows"][i][1] if c in P["latest"]]
+        return (min(late) if late else len(COMPS), i)
+    out, seg = [], []
+    for i, r in enumerate(P["rows"] + [("group", None)]):
+        if r[0] == "group":
+            out += (sorted((j for j in seg if j in here), key=rank)
+                    + sorted((j for j in seg if j not in here and j in P["now"]), key=rank)
+                    + sorted((j for j in seg if j not in here and j not in P["now"]), key=rank))
+            if i < len(P["rows"]):
+                out.append(i)
+            seg = []
+        else:
+            seg.append(i)
+    return out
+
+
+def check_order(P, screen, order):
+    """The order's rule, held: in each group, pinned rows, then held ones, then the rest."""
+    here = pins(P, screen)
+    tier = [0 if i in here else 1 if i in P["now"] else 2 for i in order if P["rows"][i][0] != "group"]
+    groups = [[]]
+    for i in order:
+        if P["rows"][i][0] == "group":
+            groups.append([])
+        else:
+            groups[-1].append(0 if i in here else 1 if i in P["now"] else 2)
+    assert all(g == sorted(g) for g in groups), f"rows out of order: {tier}"
+
+
 def panel(p, x, y, w, P, checked, screen, h=None, press=None):
     """The selected problem's panel: the song at the top, the problem's heading, a row per distinct
     value (its mark, the pin on this computer's own choice, the value, the pills of the computers
@@ -546,7 +583,10 @@ def panel(p, x, y, w, P, checked, screen, h=None, press=None):
         text(p, ix + 24, yy + 20 * j, ln, 13.5, "text", 700, h=22, w=iw - 24)
     yy += 32 + 20 * (len(heads) - 1)
     here = pins(P, screen)
-    for i, r in enumerate(P["rows"]):
+    order = row_order(P, screen)
+    check_order(P, screen, order)
+    for i in order:
+        r = P["rows"][i]
         subs, side, rh = prow(r, iw)
         if r[0] == "group":
             text(p, ix + 2, yy + 2, r[1], 12, "muted", 700, h=20, w=iw)
@@ -786,17 +826,19 @@ TRASH = ("trash",)
 
 
 def prob(song, words, rows, artist="Lumen Drift", file="03 Small Hours.flac", seed=11, kind="Changed", mark="radio",
-         now=(0,), also=(), head=None, key=None, comps=None, buttons=(), title=None, sub=None):
+         now=(0,), also=(), head=None, key=None, comps=None, buttons=(), title=None, sub=None, latest=()):
     """A sync problem: its grid row (the song, `words`, the pills of the computers involved) and its
     panel: a row per distinct value, (value, the computers that chose it[, a line under it]) or
     ("group", words); `now`, the rows checked as it opens (the value every computer holds); `also`,
-    the song's other problems. The pin is the screen's own choice: `pins`."""
+    the song's other problems; `latest`, the computers whose changes are latest first, for the rows'
+    order (`row_order`). The pin is the screen's own choice: `pins`."""
     rows = [r if r[0] == "group" or len(r) > 2 else (r[0], r[1], None) for r in rows]
     if comps is None:
         comps = tuple(c for c in COMPS if any(r[0] != "group" and c in r[1] for r in rows))
     return dict(song=song, artist=artist, words=words, rows=rows, file=file, seed=seed, kind=kind, mark=mark,
                 now=set(now), also=tuple(also), head=head or words, comps=comps,
-                key=key or f"{artist}/{song}", buttons=tuple(buttons), title=title, sub=sub)
+                key=key or f"{artist}/{song}", buttons=tuple(buttons), title=title, sub=sub,
+                latest=tuple(latest))
 
 
 def two_words(field, n):
@@ -1107,7 +1149,7 @@ def c2b():
     hist0 = H(("From Media-PC: 1 song added", "10:08", False), ("From Laptop: 1 song added", "10:06", False),
               ("From Desktop: 1 song added", "10:03", False))
     P = files([(FILE("01 Glass Harbor.flac", CD_), ("Desktop",)), (FILE("01 Glass Harbor (Laptop).flac", DL_), ("Laptop",)),
-               (FILE("01 Glass Harbor (Media-PC).flac", VI_), ("Media-PC",))])
+               (FILE("01 Glass Harbor (Media-PC).flac", VI_), ("Media-PC",))], latest=("Media-PC", "Laptop", "Desktop"))
     case("C2b", "Three computers add three different files at one path", [
         before([("Desktop", T0, "Adds 01 Glass Harbor.flac (CD)"), ("Laptop", T1, "Adds 01 Glass Harbor.flac (download)"),
                 ("Media-PC", T2, "Adds 01 Glass Harbor.flac (vinyl)")], s1, s0,
@@ -1147,10 +1189,12 @@ def c2c():
               ("From Desktop: 1 song added", "10:03", False))
     one_a = files([(FILE("01 Glass Harbor.flac", CD_), ("Desktop", "Media-PC")),
                    (FILE("01 Glass Harbor (Laptop).flac", DL_), ("Laptop",)),
-                   (FILE("01 Glass Harbor (Studio-PC).flac", VI_), ("Studio-PC",))])
+                   (FILE("01 Glass Harbor (Studio-PC).flac", VI_), ("Studio-PC",))],
+                  latest=("Laptop", "Media-PC", "Studio-PC", "Desktop"))
     one_b = files([(FILE("01 Glass Harbor.flac", VI_), ("Studio-PC",)),
                    (FILE("01 Glass Harbor (Laptop).flac", DL_), ("Laptop",)),
-                   (FILE("01 Glass Harbor (Media-PC).flac", CD_), ("Desktop", "Media-PC"))])
+                   (FILE("01 Glass Harbor (Media-PC).flac", CD_), ("Desktop", "Media-PC"))],
+                  latest=("Laptop", "Media-PC", "Studio-PC", "Desktop"))
     case("C2c", "Four computers: two add the same file, two different ones", [
         before([("Desktop", T0, "Adds 01 Glass Harbor.flac (CD)"), ("Studio-PC", T3, "Adds 01 Glass Harbor.flac (vinyl)"),
                 ("Media-PC", T4, "Adds 01 Glass Harbor.flac (the same CD rip, byte for byte)"),
