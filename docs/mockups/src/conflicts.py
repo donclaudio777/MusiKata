@@ -378,6 +378,10 @@ def grid_lines(P, w):
     """A grid row's words, wrapped, and where its pills go: beside the title (0), beside the words'
     last line (1) or on a line of their own (2); and the row's height."""
     inner = w - 28
+    one = (tw(P["song"], 13, 600) + (tw(" · " + P["artist"], 12.5) if P["artist"] else 0) + tw(": " + P["words"], 12.5)
+           + 16 + pills_w(P["comps"]))
+    if one <= inner:   # room for it all: one line, the pills at its right end
+        return [], -1, 40
     words = wrap(P["words"], 12.5, inner)
     title_w = tw(P["song"], 13, 600) + (tw(" · " + P["artist"], 12.5) if P["artist"] else 0)
     pw_ = pills_w(P["comps"])
@@ -403,6 +407,14 @@ def grid(p, x, y, w, rows, sel, bottom=BOTTOM):
             rect(p, x + 5, ry + 1, w - 10, rh - 2, 8, "sel", "accent")
         elif i and rows[i - 1] is not sel:
             line(p, x + 12, ry - 0.5, x + w - 12, ry - 0.5, "border")
+        if at == -1:
+            tx = x + 14 + text(p, x + 14, ry + 10, P["song"], 13, "text", 600, h=20)
+            if P["artist"]:
+                tx += text(p, tx, ry + 10, " · " + P["artist"], 12.5, "muted", h=20)
+            text(p, tx, ry + 10, ": " + P["words"], 12.5, "#c9cdd8", h=20)
+            pills(p, x + w - 14, ry + 10, P["comps"])
+            ry += rh
+            continue
         tx = x + 14 + text(p, x + 14, ry + 8, P["song"], 13, "text", 600, h=20,
                            w=w - 28 - (pills_w(P["comps"]) + 12 if at == 0 else 0))
         if P["artist"]:
@@ -594,6 +606,29 @@ def event(acts, s, base, step, say, slug, note=None, hist=None, screen="Studio-P
     return dict(step=step, slug=slug, say=say, s=s, base=base, app=("event", acts, note, hist), screen=screen)
 
 
+def app_width(probs, s, sel, say, slug="app-width", n="3w", step="Listed, at the app's width"):
+    """A frame outside the case's count (`n`, its id's suffix): the Listed step in the whole app window
+    under the caption, as the regular mockups draw it, without "What each computer holds"."""
+    return dict(step=step, slug=slug, say=say, s=s, base=s, n=n, app=("window", probs, sel))
+
+
+def app_window(p, probs, sel):
+    """Needs attention with Sync chosen in the app's own window, `sel`'s panel docked at its right:
+    the regular mockups' frame (L40's), its height the frame's under the caption."""
+    x1 = W - PW
+    R.window(p)
+    R.sidebar(p, "Needs attention", attention="11", sync="look")
+    R.header(p, "Needs attention", None, x1=x1, toggles=False, sort=None, search="Search", search_w=32)
+    x0 = R.SIDE_W + 28
+    gw = x1 - x0 - 28
+    gy, _ = sync_chips(p, x0, 72)
+    grid(p, x0, gy, gw, grid_rows(probs), sel, bottom=R.H - R.BAR_H - 12)
+    py = 52
+    panel(p, x1, py, PW, sel, sel["now"], h=R.H - R.BAR_H - py)
+    R.window_buttons(p)
+    R.nowbar(p)
+
+
 def grid_rows(probs, fill=True):
     return sorted(list(probs) + (FILLERS if fill else []), key=lambda P: P["key"])
 
@@ -655,6 +690,19 @@ def draw(p, cid, name, fr):
             p.restore()
             if ny + 22 + nh > BOTTOM:
                 rect(p, PX, BOTTOM - 1, PW, 1, 0, "borderStrong")
+    elif kind == "window":
+        _, probs, sel = fr["app"]
+        p.save()
+        p.setClipRect(R.QRectF(0, CAP_H, W, R.H - CAP_H))
+        p.translate(0, CAP_H)
+        full = R.H
+        R.H = full - CAP_H   # render.py's frame reads its height from H
+        try:
+            app_window(p, probs, sel)
+        finally:
+            R.H = full
+            p.restore()
+        return
     elif kind == "event":
         _, acts, note, hist = fr["app"]
         y = did(p, label(p, AX, y, "Then"), acts, note)
@@ -670,8 +718,11 @@ def draw(p, cid, name, fr):
 
 
 def case(cid, name, frames):
-    for i, fr in enumerate(frames, 1):
-        fr["n"] = i
+    i = 0
+    for fr in frames:
+        if "n" not in fr:   # a frame outside the count keeps its own suffix ("3w")
+            i += 1
+            fr["n"] = i
         fr["say"] = fr["say"] or ""
     check(cid, frames)
     CASES.append((cid, name, frames))
@@ -764,6 +815,8 @@ def c1a():
         listed([P], s2, menu=True,
                say="Studio-PC lists one problem, a row of the Sync grid; its panel has a row per value with whose it "
                    "is, 2018 checked and pinned as the value here. The Sync chip's menu is open: All, or one kind."),
+        app_width([P], s2, P, "C1a-3 at the app's own width: with room, each row is one line, and the pills sit "
+                              "at its right end."),
         result(P, {0}, [], H(("Kept Laptop's Year for Small Hours", "11:00", True)) + hist0, s2, s2,
                "4 · Choice: Laptop's 2018", "Apply with 2018, the value every computer holds, changes no file: the "
                "problem goes on every computer, and the choice is a Change history entry that Undo reverses.",

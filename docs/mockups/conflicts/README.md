@@ -20,6 +20,7 @@ quoting.
 | [C1a-1](C1a-1-before.png) | Before | Desktop and Laptop each fix the year of Small Hours while apart, to different years. |
 | [C1a-2](C1a-2-settled.png) | Settled automatically | Every computer ends with Laptop's 2018, the later change; Desktop's 2019 is kept only as a choice in Needs attention. |
 | [C1a-3](C1a-3-listed.png) | Listed | Studio-PC lists one problem, a row of the Sync grid; its panel has a row per value with whose it is, 2018 checked and pinned as the value here. The Sync chip's menu is open: All, or one kind. |
+| [C1a-3w](C1a-3w-app-width.png) | Listed, at the app's width | C1a-3 at the app's own width: with room, each row is one line, and the pills sit at its right end. |
 | [C1a-4](C1a-4-keep-laptops.png) | Choice: Laptop's 2018 | Apply with 2018, the value every computer holds, changes no file: the problem goes on every computer, and the choice is a Change history entry that Undo reverses. |
 | [C1a-5](C1a-5-keep-desktops.png) | Choice: Desktop's 2019 | Apply with Desktop's 2019 checked writes 2019 on every computer, as an ordinary change that syncs; the problem goes everywhere. |
 
