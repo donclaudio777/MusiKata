@@ -9,8 +9,9 @@ sequence: Before (what each computer did, apart), Settled automatically (R20.21'
 A8.11 merges), Listed and a Result per choice. Listed is Needs attention as the owner decided on
 #176: its Sync chip chosen, a grid of problems, one a row in words with the pills of the computers
 involved, and the selected problem's panel at the right, one row per distinct value (a radio mark,
-or a checkbox for files at one path), the pin on the value this computer holds, a pill per computer
-that chose it, and Apply. A Result is that panel with a row chosen and Apply pressed, then the grid
+or a checkbox for files at one path), checked where it is what every computer holds, the pin on
+this computer's own choice, a pill per computer that chose it, and Apply. Each case is on a computer
+that took part, one whose choice lost where there is one. A Result is that panel with a row chosen and Apply pressed, then the grid
 afterwards. Where the model leaves a case open, each plausible option is its own labelled sequence.
 Every frame has "What each computer holds": the four computers' files, the fields in question and
 their trash, what changed since the frame before marked, and `check` holds every sequence to
@@ -323,6 +324,8 @@ def history(p, y, entries, who="Studio-PC", x=AX, w=AW):
     y = label(p, x, y, f"{who}'s Change history", w)
     narrow = w < 400
     for words, when, new in entries[:3]:
+        if words.startswith(f"From {who}: "):   # its own change, not one received
+            words = words[len(who) + 7].upper() + words[len(who) + 8:]
         lines_ = wrap(words, 12.5, w - 32 - 76, 600 if new else 400) if narrow else [words]
         eh = 10 + 19 * len(lines_) + 16 + 6 if narrow else 34
         if y + eh > BOTTOM:
@@ -507,9 +510,15 @@ def value(p, x, y, v):
         R.art(p, x, y - 2, 26, v[1], 4)
 
 
-def panel(p, x, y, w, P, checked, h=None, press=None):
+def pins(P, screen):
+    """The rows the pin marks: those carrying `screen`'s own pill, its own choice (a value it set, a file
+    it added, a place it moved the song to, its trash or its edit); none where it took no part."""
+    return {i for i, r in enumerate(P["rows"]) if r[0] != "group" and screen in r[1]}
+
+
+def panel(p, x, y, w, P, checked, screen, h=None, press=None):
     """The selected problem's panel: the song at the top, the problem's heading, a row per distinct
-    value (its mark, the pin where this computer's value is, the value, the pills of the computers
+    value (its mark, the pin on this computer's own choice, the value, the pills of the computers
     that chose it), the song's other problems, Apply. Docked at full height `h`, else a card. Returns
     its height and where the pointer is on `press`, a button's words."""
     ph = h or panel_h(P, w)
@@ -536,6 +545,7 @@ def panel(p, x, y, w, P, checked, h=None, press=None):
     for j, ln in enumerate(heads):
         text(p, ix + 24, yy + 20 * j, ln, 13.5, "text", 700, h=22, w=iw - 24)
     yy += 32 + 20 * (len(heads) - 1)
+    here = pins(P, screen)
     for i, r in enumerate(P["rows"]):
         subs, side, rh = prow(r, iw)
         if r[0] == "group":
@@ -546,8 +556,11 @@ def panel(p, x, y, w, P, checked, h=None, press=None):
         on = i in checked
         rect(p, ix, yy, iw, rh, 9, "accentSoft" if on else "surface", "accent" if on else "border")
         (R.checkbox if P["mark"] == "check" else R.radio)(p, ix + 12, yy + 9, on)
-        if i in P["here"]:
+        if i in here:
+            assert screen in comps, f"the pin on a row without {screen}'s pill"
             here_pin(p, ix + 41, yy + 17)
+        else:
+            assert screen not in comps, f"a row with {screen}'s pill unpinned"
         value(p, ix + 54, yy + 7, v)
         ly = yy + 7 + 20 * (1 + (v[0] == "file"))
         for s_ in subs:
@@ -625,7 +638,7 @@ def app_width(probs, s, sel, say, slug="app-width", n="3w", step="Listed, at the
     return dict(step=step, slug=slug, say=say, s=s, base=s, n=n, app=("window", probs, sel))
 
 
-def app_window(p, probs, sel):
+def app_window(p, probs, sel, screen):
     """Needs attention with Sync chosen in the app's own window, `sel`'s panel docked at its right:
     the regular mockups' frame (L40's), its height the frame's under the caption."""
     x1 = W - PW
@@ -638,7 +651,7 @@ def app_window(p, probs, sel):
     gy, _ = sync_chips(p, x0, 72, gw, len(rows))
     grid(p, x0, gy, gw, rows, sel, bottom=R.H - R.BAR_H - 12)
     py = 52
-    panel(p, x1, py, PW, sel, sel["now"], h=R.H - R.BAR_H - py)
+    panel(p, x1, py, PW, sel, sel["now"], screen, h=R.H - R.BAR_H - py)
     R.window_buttons(p)
     R.nowbar(p)
 
@@ -673,7 +686,7 @@ def draw(p, cid, name, fr):
         rows = grid_rows(probs, fill)
         gy, (cx, cw) = sync_chips(p, GX, TOP, GW, len(rows))
         y = gy + grid(p, GX, gy, GW, rows, sel)
-        _, at = panel(p, PX, TOP, PW, sel, sel["now"], h=BOTTOM - TOP, press=hover[0] if hover else None)
+        _, at = panel(p, PX, TOP, PW, sel, sel["now"], screen, h=BOTTOM - TOP, press=hover[0] if hover else None)
         tipw = hover[1] if hover else None
         if menu_:
             R.menu(p, cx + cw - 180, TOP + 32, 180, kind_menu(rows), hover="All")   # over the grid, clear of the panel
@@ -681,7 +694,7 @@ def draw(p, cid, name, fr):
     elif kind == "result":
         _, P, chosen, press, tip, rows_a, nxt, hist, after_note = fr["app"]
         label(p, PX, y, f"Pressed on {screen}", PW)
-        ph, at = panel(p, PX, TOP, PW, P, chosen, press=press)
+        ph, at = panel(p, PX, TOP, PW, P, chosen, screen, press=press)
         tipw = tip
         label(p, GX, y, f"Afterwards on {screen}", GW)
         gy, _ = sync_chips(p, GX, TOP, GW, len(rows_a))
@@ -700,7 +713,7 @@ def draw(p, cid, name, fr):
             label(p, PX, ny, "Afterwards: the row selected next", PW)
             p.save()   # where it is taller than the room left, cut at the frame's foot, as if scrolled
             p.setClipRect(R.QRectF(PX - 2, ny + 20, PW + 4, BOTTOM - ny - 20))
-            panel(p, PX, ny + 22, PW, nxt, nxt["now"])
+            panel(p, PX, ny + 22, PW, nxt, nxt["now"], screen)
             p.restore()
             if ny + 22 + nh > BOTTOM:
                 rect(p, PX, BOTTOM - 1, PW, 1, 0, "borderStrong")
@@ -712,7 +725,7 @@ def draw(p, cid, name, fr):
         full = R.H
         R.H = full - CAP_H   # render.py's frame reads its height from H
         try:
-            app_window(p, probs, sel)
+            app_window(p, probs, sel, screen)
         finally:
             R.H = full
             p.restore()
@@ -731,9 +744,19 @@ def draw(p, cid, name, fr):
         pointer(p, at[0] + 4, at[1] + 4)
 
 
+# each case's screen: a computer that took part, preferring one whose vote lost, so the pin (its own
+# choice) and the check (what every computer holds) can sit on different rows
+SCREEN = {"C1a": "Desktop", "C1b": "Desktop", "C1c": "Studio-PC", "C1d": "Desktop", "C1g": "Desktop", "C1e": "Desktop",
+          "C1f": "Desktop", "C2a": "Laptop", "C2b": "Laptop", "C2c": "Studio-PC", "C2d": "Laptop", "C3a": "Desktop",
+          "C3b": "Desktop", "C3c": "Desktop", "C4a": "Desktop", "C4b": "Desktop", "C4c": "Desktop", "C4d": "Desktop",
+          "C4e": "Desktop", "C5a": "Desktop", "C5b": "Desktop", "C5c": "Desktop", "C6": "Laptop"}
+
+
 def case(cid, name, frames):
     i = 0
     for fr in frames:
+        if fr.get("screen", "Studio-PC") == "Studio-PC":   # a frame naming another computer keeps it
+            fr["screen"] = SCREEN[cid]
         if "n" not in fr:   # a frame outside the count keeps its own suffix ("3w")
             i += 1
             fr["n"] = i
@@ -763,16 +786,16 @@ TRASH = ("trash",)
 
 
 def prob(song, words, rows, artist="Lumen Drift", file="03 Small Hours.flac", seed=11, kind="Changed", mark="radio",
-         now=(0,), here=(0,), also=(), head=None, key=None, comps=None, buttons=(), title=None, sub=None):
+         now=(0,), also=(), head=None, key=None, comps=None, buttons=(), title=None, sub=None):
     """A sync problem: its grid row (the song, `words`, the pills of the computers involved) and its
     panel: a row per distinct value, (value, the computers that chose it[, a line under it]) or
-    ("group", words); `now`, the rows checked as it opens (the value every computer holds); `here`,
-    the rows holding this screen's own value; `also`, the song's other problems."""
+    ("group", words); `now`, the rows checked as it opens (the value every computer holds); `also`,
+    the song's other problems. The pin is the screen's own choice: `pins`."""
     rows = [r if r[0] == "group" or len(r) > 2 else (r[0], r[1], None) for r in rows]
     if comps is None:
         comps = tuple(c for c in COMPS if any(r[0] != "group" and c in r[1] for r in rows))
     return dict(song=song, artist=artist, words=words, rows=rows, file=file, seed=seed, kind=kind, mark=mark,
-                now=set(now), here=set(here), also=tuple(also), head=head or words, comps=comps,
+                now=set(now), also=tuple(also), head=head or words, comps=comps,
                 key=key or f"{artist}/{song}", buttons=tuple(buttons), title=title, sub=sub)
 
 
@@ -795,7 +818,7 @@ FILLERS = [   # other songs' problems, so the grid reads as a list
          artist="Kestrel Union", file="01 Low Orbit.flac", seed=41, kind="Moved"),
     # a sync listing that isn't a conflict: a row per song, settled alone (its panel isn't drawn here)
     prob("Breakwater", "Missing on Desktop", [], artist="Hollow Coast", file="01 Breakwater.flac", seed=83,
-         kind="Missing", now=(), here=(), comps=("Desktop",)),
+         kind="Missing", now=(), comps=("Desktop",)),
     prob("Kindling", "Rating changed on two computers", [(STARS(4), ("Desktop",)), (STARS(2), ("Media-PC",))],
          artist="Mara Okafor", file="01 Kindling.flac", seed=149),
 ]
@@ -827,8 +850,9 @@ def c1a():
                 say="Every computer ends with Laptop's 2018, the later change; Desktop's 2019 is kept only as a "
                     "choice in Needs attention."),
         listed([P], s2, menu=True,
-               say="Studio-PC lists one problem, a row of the Sync grid; its panel has a row per value with whose it "
-                   "is, 2018 checked and pinned as the value here. The Sync chip's menu is open: All, or one kind."),
+               say="Desktop lists one problem, a row of the Sync grid; its panel has a row per value with whose it is: "
+                   "2018, which every computer holds, checked; the pin on 2019, Desktop's own choice, which lost. The "
+                   "Sync chip's menu is open."),
         app_width([P], s2, P, "C1a-3 at the app's own width: with room, each row is one line, and the pills sit "
                               "at its right end."),
         result(P, {0}, [], H(("Kept Laptop's Year for Small Hours", "11:00", True)) + hist0, s2, s2,
@@ -859,7 +883,7 @@ def c1b():
                  "with every value and whose it is."], hist0, s2, s1,
                 say="Every computer ends with 2017, the latest of the three."),
         listed([P], s2, say="One problem for the song and field: \"Year changed on 3 computers\", a row per value, "
-                            "each with the pill of the computer that chose it."),
+                            "each with the pill of the computer that chose it; the pin marks Desktop's own 2019."),
         result(P, {0}, [], H(("Kept Media-PC's Year for Small Hours", "11:00", True)) + hist0, s2, s2,
                "4 · Choice: Media-PC's 2017", "Apply with the value that won changes no file; the problem goes "
                "everywhere.", "keep-media-pcs"),
@@ -888,9 +912,9 @@ def c1c():
         settled(["The latest change is Media-PC's (10:06), so 2019 stands everywhere; Desktop's 2019 agrees with it.",
                  "Needs attention lists one problem; equal values are one row, with the pill of each computer that "
                  "chose it."], hist0, s2, s1,
-                say="Every computer ends with 2019, which two of them chose."),
-        listed([P], s2, say="One problem: 2019 is one row with Desktop's and Media-PC's pills. Studio-PC chose 2017, "
-                            "but the pin marks 2019, the value it holds now."),
+                say="Every computer ends with 2019 because Media-PC's change is the latest; Desktop chose 2019 too."),
+        listed([P], s2, say="One problem: 2019 is one row with Desktop's and Media-PC's pills, checked as every "
+                            "computer holds it; the pin marks 2017, Studio-PC's own choice, which lost."),
         result(P, {0}, [], H(("Kept Year 2019 for Small Hours", "11:00", True)) + hist0, s2, s2,
                "4 · Choice: 2019", "Apply with the value that won changes no file; the problem goes.", "keep-2019"),
         result(P, {1}, [], H(("Year 2018 for Small Hours, Laptop's", "11:00", True)) + hist0, after("2018"), s2,
@@ -950,9 +974,9 @@ def c1g():
         settled(["Four entries, two conflicts: Year's latest is Laptop's (10:05), Genre's is Desktop's (10:03).",
                  "So the song ends with values from two computers: 2018 from Laptop, Electronic from Desktop."],
                 hist0, s2, s1, say="Every computer ends with Laptop's Year and Desktop's Genre: each field has its own winner."),
-        listed([yr, gn], s2, sel=gn,
-               say="Two rows for one song, each field with its own winner; Genre's panel pins Desktop's Electronic, "
-                   "Year's would pin Laptop's 2018."),
+        listed([yr, gn], s2,
+               say="Two rows for one song, each field with its own winner; on Desktop, Year's panel pins its own 2019, "
+                   "which lost, and checks Laptop's 2018; Genre's would pin and check Desktop's Electronic."),
         result(gn, {1}, [yr2], H(("Genre Ambient for Small Hours, Laptop's", "11:00", True)) + hist0,
                ch(s2, "all", setf("A", Genre="Ambient")), s2, "4 · Choice: Genre, Laptop's",
                "Laptop's Ambient is written everywhere; Year stays listed until it is chosen too.",
@@ -1013,7 +1037,8 @@ def c1f():
         settled(["A rating is a field like another (R20.21: \"a rating too\"): the latest, Laptop's 3 stars, stands "
                  "everywhere, in ratings.json and, where ratings are written into files, in the file."], hist0, s2, s1,
                 say="Every computer ends with Laptop's 3 stars."),
-        listed([P], s2, say="Studio-PC lists the rating; its panel shows each value as stars."),
+        listed([P], s2, say="Desktop lists the rating, each value as stars: Laptop's 3, which every computer holds, "
+                            "checked; the pin on Desktop's own 5."),
         result(P, {0}, [], H(("Kept Laptop's rating for Small Hours", "11:00", True)) + hist0, s2, s2,
                "4 · Choice: Laptop's 3 stars", "Nothing is written; the problem goes everywhere.", "keep-laptops"),
         result(P, {1}, [], H(("Rating 5 stars for Small Hours, Desktop's", "11:00", True)) + hist0,
@@ -1035,7 +1060,7 @@ def files(rows, words=None, **kw):
     them all."""
     n = len(rows)
     return prob("Glass Harbor", words or ("Two files for one song" if n == 2 else f"{n} files for one song"), rows,
-                file="01 Glass Harbor.flac", kind="Files", mark="check", now=range(n), here=range(n), **kw)
+                file="01 Glass Harbor.flac", kind="Files", mark="check", now=range(n), **kw)
 
 
 def c2a():
@@ -1057,8 +1082,8 @@ def c2a():
                  "computer's name, \"01 Glass Harbor (Laptop).flac\", on every computer, Laptop too.",
                  "Each computer then holds both files."], hist0, s2, s1,
                 say="Every computer holds both files: Desktop's under the name, Laptop's renamed \"(Laptop)\"."),
-        listed([P], s2, say="A checkbox per file, both checked and pinned, as every computer holds both; a file left "
-                            "unchecked goes to every computer's trash, and Apply needs one checked."),
+        listed([P], s2, say="A checkbox per file, both checked as every computer holds both; the pin marks the file "
+                            "Laptop added. A file left unchecked goes to every computer's trash; Apply needs one checked."),
         result(P, {0}, [], H(("Kept Desktop's 01 Glass Harbor.flac", "11:00", True)) + hist0, keep_d, s2,
                "4 · Choice: Desktop's only", "Laptop's file, unchecked, goes to the trash on every computer, each its "
                "own trash; Desktop's stays.", "keep-desktops"),
@@ -1103,8 +1128,12 @@ def c2b():
         result(P, {2}, [], H(("Kept Media-PC's 01 Glass Harbor.flac", "11:00", True)) + hist0,
                ch(s2, "all", tr("A"), tr("B"), mv("C", GHF)), s2, "6 · Choice: Media-PC's only",
                "The other two go to every trash; Media-PC's takes the plain name.", "keep-media-pcs"),
+        result(P, {1, 2}, [], H(("Kept Laptop's and Media-PC's 01 Glass Harbor.flac", "11:00", True)) + hist0,
+               ch(s2, "all", tr("A"), mv("B", GHF)), s2, "7 · Choice: Laptop's and Media-PC's",
+               "Desktop's goes to every trash; Laptop's, the earliest added of the two kept, takes the plain name, and "
+               "Media-PC's keeps \"(Media-PC)\".", "keep-laptops-and-media-pcs"),
         result(P, {0, 1, 2}, [], H(("Kept all three files of Glass Harbor", "11:00", True)) + hist0, s2, s2,
-               "7 · Choice: all three", "All three stay; the problem goes.", "keep-all"),
+               "8 · Choice: all three", "All three stay; the problem goes.", "keep-all"),
     ])
 
 
@@ -1171,11 +1200,11 @@ def c2d():
     named = files([(FILE("01 Glass Harbor.flac", CD_), ("Desktop",)),
                    (FILE("01 Glass Harbor (Laptop).flac", DL_), ("Laptop",), "Year 2021, set on Media-PC")])
     seen = ch(s4, "all", tr("B"))
-    # chosen before the edit reached Studio-PC: Studio-PC, and here Desktop and Laptop, trash Laptop's file as they
+    # chosen before the edit reached Laptop: Laptop, and here Desktop and Studio-PC, trash Laptop's file as they
     # had it (2019) and get it back with Media-PC's edit; Media-PC, which made the edit, never trashes it
     unseen_s = ch(s3, ["Desktop", "Laptop", "Studio-PC"], tr("B"), add(F(GHL, "B", Rip="download", Year="2021")))
-    back = prob("Glass Harbor", "Moved to trash on Studio-PC, edited on Media-PC",
-                [(V("Year 2021"), ("Media-PC",)), (TRASH, ("Studio-PC",))], file="01 Glass Harbor (Laptop).flac",
+    back = prob("Glass Harbor", "Moved to trash on Laptop, edited on Media-PC",
+                [(V("Year 2021"), ("Media-PC",)), (TRASH, ("Laptop",))], file="01 Glass Harbor (Laptop).flac",
                 kind="Trash")
     case("C2d", "Two files at one path, then one edited on a third computer", [
         before([("Desktop", T0, "Adds 01 Glass Harbor.flac (CD)"), ("Laptop", T1, "Adds 01 Glass Harbor.flac (download)")],
@@ -1188,12 +1217,12 @@ def c2d():
         listed([named], s4, slug="listed", step="4 · Listed",
                say="The edit reaches every computer; the panel shows Laptop's file with Media-PC's year under it."),
         result(named, {0}, [], H(("Kept Desktop's 01 Glass Harbor.flac", "11:00", True)) + hist0, seen, s4,
-               "5 · Choice: Desktop's only, the edit seen", "Studio-PC had the edit when it chose, so the trash comes "
+               "5 · Choice: Desktop's only, the edit seen", "Laptop had the edit when it chose, so the trash comes "
                "after it: Laptop's file, edit and all, goes to every trash.", "keep-desktops-edit-seen"),
         result(plain, {0}, [back], H(("From Media-PC: tags of 1 song", "11:02", False),
                                      ("Kept Desktop's 01 Glass Harbor.flac", "11:00", True)) + hist0[1:],
                unseen_s, s3, "6 · Choice: Desktop's only, the edit not yet seen",
-               "Had Studio-PC chosen before the edit reached it, its trash and the edit would be made apart: the edit "
+               "Had Laptop chosen before the edit reached it, its trash and the edit would be made apart: the edit "
                "wins (C4): the file comes back with it, each trash keeping its copy, and a new problem asks.",
                "keep-desktops-edit-unseen", after_sel=back, before_=[plain]),
         result(named, {1}, [], H(("Kept Laptop's 01 Glass Harbor.flac", "11:00", True)) + hist0,
@@ -1225,7 +1254,8 @@ def c3a():
         settled(["Moved two ways: the latest move, Laptop's, stands everywhere; Desktop moves its file again, from "
                  "Singles to Laptop's folder."], hist0, s2, s1,
                 say="Every computer ends with the song in Laptop's folder."),
-        listed([P], s2, say="Studio-PC lists both places, each a folder path drawn as a link."),
+        listed([P], s2, say="Desktop lists both places, each a folder path drawn as a link; the pin marks Singles, "
+                            "where Desktop moved it, the check Laptop's place, where the song is."),
         result(P, {0}, [], H(("Kept Laptop's place for Small Hours", "11:00", True)) + hist0, s2, s2,
                "4 · Choice: Laptop's place", "Nothing moves; the problem goes.", "keep-laptops"),
         result(P, {1}, [], H(("Moved Small Hours to Desktop's place", "11:00", True)) + hist0,
@@ -1278,7 +1308,7 @@ def c3c():
         return prob("Small Hours", "Two files for one song",
                     [(FILE(d_name, alb_), ("Desktop",), "moved here from Glass Harbor/"),
                      (FILE(l_name, sgl_), ("Laptop",), "added here")],
-                    file="Lumen Drift/Singles/", kind="Files", mark="check", now=(0, 1), here=(0, 1))
+                    file="Lumen Drift/Singles/", kind="Files", mark="check", now=(0, 1))
     la = two("Small Hours.flac", "Small Hours (Laptop).flac")
     lb = two("Small Hours (Desktop).flac", "Small Hours.flac")
     lc = prob("Small Hours", "Couldn't move: the name is taken",
@@ -1337,7 +1367,8 @@ def c4a():
                  "Desktop, which receives it again (Principle 5).", "Desktop's own trash keeps the copy it threw away."],
                 hist0, s2, s1, say="The song stays everywhere with Laptop's year; Desktop gets it back, and its trash keeps "
                 "the old copy."),
-        listed([P], s2, say="Studio-PC lists one problem: the edit, which every computer holds, or Moved to trash."),
+        listed([P], s2, say="Desktop lists one problem: the edit, which every computer holds, checked; or Moved to "
+                            "trash, pinned as Desktop's own choice."),
         result(P, {0}, [], H(("Kept Small Hours, deleted on Desktop", "11:00", True)) + hist0, s2, s2,
                "4 · Choice: the edit", "The song stays with the edit; the problem goes.", "keep"),
         result(P, {1}, [], H(("Small Hours to the trash, every computer", "11:00", True)) + hist0, s_tr, s2,
@@ -1443,7 +1474,8 @@ def c4e():
         settled(["The replacement is a change and wins over the trash: the new file goes to every computer, Desktop "
                  "too; each other computer moves its old file to its trash (R20.15)."], hist0, s2, s1,
                 say="Every computer ends with the FLAC rip; every trash has the old MP3."),
-        listed([P], s2, say="Studio-PC lists it: the new file, drawn as a file with its ▶, or Moved to trash."),
+        listed([P], s2, say="Desktop lists it: the new file, drawn as a file with its ▶, checked, or Moved to trash, "
+                            "Desktop's own choice, pinned."),
         result(P, {0}, [], H(("Kept Small Hours, deleted on Desktop", "11:00", True)) + hist0, s2, s2,
                "4 · Choice: the new file", "The FLAC rip stays; the problem goes.", "keep"),
         result(P, {1}, [], H(("Small Hours to the trash, every computer", "11:00", True)) + hist0,
@@ -1494,37 +1526,37 @@ def c5a():
 def c5b():
     s0 = st(F(SH, "A", Year="2018"))
     first = changed(Y, [("2018", ("Laptop",)), ("2019", ("Desktop",))])
-    s_apart = ch(s0, ["Media-PC"], off())
-    s1 = ch(s_apart, ["Desktop", "Laptop", "Studio-PC"], setf("A", Year="2019"))
-    s2 = ch(s1, ["Media-PC"], setf("A", Year="2018"))
+    s_apart = ch(s0, ["Laptop"], off())
+    s1 = ch(s_apart, ["Desktop", "Media-PC", "Studio-PC"], setf("A", Year="2019"))
+    s2 = ch(s1, ["Laptop"], setf("A", Year="2018"))
     s3 = ch(s2, "all", off(False), setf("A", Year="2018"))
-    again = changed(Y, [("2018", ("Media-PC",)), ("2019", ("Studio-PC",))])
+    again = changed(Y, [("2018", ("Laptop",)), ("2019", ("Desktop",))])
     hist1 = H(("Year 2019 for Small Hours, Desktop's", "11:00", False), ("From Laptop: tags of 1 song", "10:06", False))
     case("C5b", "One problem settled two ways on two computers while apart", [
         listed([first], s_apart, step="1 · Before: listed",
-               say="C1a's problem (Laptop's 2018 won, Desktop's 2019 listed) is on every computer; Media-PC is away "
+               say="C1a's problem (Laptop's 2018 won, Desktop's 2019 listed) is on every computer; Laptop is away "
                "from the others."),
-        result(first, {1}, [], hist1, s1, s_apart, "2 · Apart: Studio-PC chooses Desktop's",
-               "Studio-PC chooses Desktop's 2019; Desktop and Laptop get it; Media-PC, away, doesn't.",
-               "studio-pc-keeps-desktops"),
+        result(first, {1}, [], hist1, s1, s_apart, "2 · Apart: Desktop chooses its own",
+               "Desktop chooses its own 2019; Media-PC and Studio-PC get it; Laptop, away, doesn't.",
+               "desktop-chooses-its-own"),
         result(first, {0}, [], H(("Kept Laptop's Year for Small Hours", "11:03", True),
                                  ("From Laptop: tags of 1 song", "10:06", False)),
-               s2, s1, "3 · Apart: Media-PC keeps Laptop's", "Media-PC, still away, applies Laptop's 2018 at 11:03.",
-               "media-pc-keeps-laptops", screen="Media-PC"),
-        settled(["The two choices were made apart: two changes of Year. The latest, Media-PC's (11:03), stands: 2018 "
-                 "everywhere, and Desktop, Laptop and Studio-PC go back from 2019.", "R20.23: the later choice wins, "
+               s2, s1, "3 · Apart: Laptop keeps its own", "Laptop, still away, applies its own 2018 at 11:03: pin and "
+               "check on one row, as it holds its own value.", "laptop-keeps-its-own", screen="Laptop"),
+        settled(["The two choices were made apart: two changes of Year. The latest, Laptop's (11:03), stands: 2018 "
+                 "everywhere, and Desktop, Media-PC and Studio-PC go back from 2019.", "R20.23: the later choice wins, "
                  "and it is listed again as \"Year changed on two computers\"."],
-                H(("From Media-PC: tags of 1 song", "11:20", False)) + hist1, s3, s2, step="4 · Settled automatically",
-                say="When Media-PC is back, its later choice, 2018, stands everywhere."),
+                H(("From Laptop: tags of 1 song", "11:20", False)) + hist1, s3, s2, step="4 · Settled automatically",
+                say="When Laptop is back, its later choice, 2018, stands everywhere."),
         listed([again], s3, step="5 · Listed again",
-               say="Listed again: now between the two choices, Media-PC's 2018 and Studio-PC's 2019."),
-        result(again, {0}, [], H(("Kept Media-PC's Year for Small Hours", "11:30", True),
-                                 ("From Media-PC: tags of 1 song", "11:20", False)) + hist1, s3, s3,
-               "6 · Choice: Media-PC's 2018", "Nothing is written; the problem goes.", "keep-media-pcs"),
-        result(again, {1}, [], H(("Year 2019 for Small Hours, Studio-PC's", "11:30", True),
-                                 ("From Media-PC: tags of 1 song", "11:20", False)) + hist1,
-               ch(s3, "all", setf("A", Year="2019")), s3, "7 · Choice: Studio-PC's 2019",
-               "2019 is written everywhere; the problem goes.", "keep-studio-pcs"),
+               say="Listed again, between the two choices: Laptop's 2018 checked, the pin on Desktop's own 2019."),
+        result(again, {0}, [], H(("Kept Laptop's Year for Small Hours", "11:30", True),
+                                 ("From Laptop: tags of 1 song", "11:20", False)) + hist1, s3, s3,
+               "6 · Choice: Laptop's 2018", "Nothing is written; the problem goes.", "keep-laptops"),
+        result(again, {1}, [], H(("Year 2019 for Small Hours, Desktop's", "11:30", True),
+                                 ("From Laptop: tags of 1 song", "11:20", False)) + hist1,
+               ch(s3, "all", setf("A", Year="2019")), s3, "7 · Choice: Desktop's 2019",
+               "2019 is written everywhere; the problem goes.", "keep-desktops"),
     ])
 
 
@@ -1534,29 +1566,29 @@ def c5c():
     s1 = ch(s0, ["Desktop", "Laptop", "Studio-PC"], setf("A", Year="2019"))
     s2 = ch(s1, ["Media-PC"], setf("A", Year="2017"))
     s3 = ch(s2, "all", off(False), setf("A", Year="2017"))
-    again = changed(Y, [("2017", ("Media-PC",)), ("2019", ("Studio-PC",))])
+    again = changed(Y, [("2017", ("Media-PC",)), ("2019", ("Desktop",))])
     hist1 = H(("Year 2019 for Small Hours, Desktop's", "11:00", False), ("From Laptop: tags of 1 song", "10:06", False))
     case("C5c", "A problem settled while one computer is away with its own edit", [
         listed([first], s0, step="1 · Before: listed",
-               say="C1a's problem on Studio-PC; Media-PC went away after getting Laptop's 2018."),
+               say="C1a's problem on Desktop; Media-PC went away after getting Laptop's 2018."),
         result(first, {1}, [], hist1, s1, s0, "2 · Choice while Media-PC is away",
-               "Studio-PC chooses Desktop's 2019 at 11:00; the computers it can reach get it.", "keep-desktops-while-away"),
+               "Desktop chooses its own 2019 at 11:00; the computers it can reach get it.", "keep-desktops-while-away"),
         event([("Media-PC", "11:05", "Edit tags: Year 2017 (away, not having seen the choice)")], s2, s1,
               "3 · Meanwhile, on Media-PC", "Media-PC, still away, sets the year to 2017 at 11:05.", "media-pc-edits",
               screen="Media-PC"),
-        settled(["Media-PC's edit and Studio-PC's choice were made apart: two changes of Year. The latest, Media-PC's "
+        settled(["Media-PC's edit and Desktop's choice were made apart: two changes of Year. The latest, Media-PC's "
                  "11:05, stands: 2017 everywhere, the choice of 2019 overruled."],
                 H(("From Media-PC: tags of 1 song", "11:20", False)) + hist1, s3, s2, step="4 · Settled automatically",
-                say="When Media-PC is back, its later edit, 2017, stands everywhere; Studio-PC's choice is listed against it."),
+                say="When Media-PC is back, its later edit, 2017, stands everywhere; Desktop's choice is listed against it."),
         listed([again], s3, step="5 · Listed",
-               say="Year changed on two computers: Media-PC's 2017, held now, and Studio-PC's chosen 2019."),
+               say="Year changed on two computers: Media-PC's 2017, held now, checked; the pin on Desktop's own 2019."),
         result(again, {0}, [], H(("Kept Media-PC's Year for Small Hours", "11:30", True),
                                  ("From Media-PC: tags of 1 song", "11:20", False)) + hist1, s3, s3,
                "6 · Choice: Media-PC's 2017", "2017 stays; the problem goes.", "keep-media-pcs"),
-        result(again, {1}, [], H(("Year 2019 for Small Hours, Studio-PC's", "11:30", True),
+        result(again, {1}, [], H(("Year 2019 for Small Hours, Desktop's", "11:30", True),
                                  ("From Media-PC: tags of 1 song", "11:20", False)) + hist1,
-               ch(s3, "all", setf("A", Year="2019")), s3, "7 · Choice: Studio-PC's 2019",
-               "2019 is written everywhere again; the problem goes.", "keep-studio-pcs"),
+               ch(s3, "all", setf("A", Year="2019")), s3, "7 · Choice: Desktop's 2019",
+               "2019 is written everywhere again; the problem goes.", "keep-desktops"),
     ])
 
 
@@ -1571,8 +1603,8 @@ DIFF = "differs between Desktop and Laptop"
 
 def differs(song, field, vals, file, seed=11, also=()):
     """A song that differs between the two sides of the first pairing: each keeps its own until it is
-    settled, so nothing is checked as the panel opens and the pin marks Laptop's own value."""
-    return prob(song, f"{field} {DIFF}", vals, file=file, seed=seed, kind="Differs", now=(), here=(1,), also=also)
+    settled, so nothing is checked as the panel opens; the pin marks the screen's own value."""
+    return prob(song, f"{field} {DIFF}", vals, file=file, seed=seed, kind="Differs", now=(), also=also)
 
 
 def c6():
@@ -1602,7 +1634,7 @@ def c6():
                         ("Neap Tide · Place", pv)):
         rows += [("group", words)] + vals
     pair = prob("Differs between Desktop and Laptop", "3 songs", rows, artist=None, file="3 songs, 4 values", seed=None,
-                kind="Differs", now=(), here=(2, 5, 8, 11), head="Differs between Desktop and Laptop",
+                kind="Differs", now=(), head="Differs between Desktop and Laptop",
                 buttons=("Use Desktop's", "Use Laptop's"), title="Desktop and Laptop", sub="The first pairing")
 
     def both(fn):
