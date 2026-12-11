@@ -437,15 +437,28 @@ def kind_menu(rows):
     return [("All", {"check": True, "num": str(len(rows))})] + [(k, {"num": str(n)}) for k, n in kinds.items()]
 
 
-def sync_chips(p, x, y, chosen="Sync"):
-    """Needs attention's chips, Sync chosen, with its ▾: it opens a menu of All and each kind. Returns
-    where the grid starts and the Sync chip's place."""
-    cx = x
-    for name in ("All", "Names", "Albums"):
-        cx += R.chip(p, cx, y, name, "muted", "surface", 28, border="border", size=12, weight=500) + 8
-    cw = tw(chosen, 12, 600) + 38
+OTHER_KINDS = (("Names", 3), ("Albums", 3))   # Needs attention's other problems, the same in every frame
+
+
+def sync_chips(p, x, y, w, n, chosen="Sync"):
+    """Needs attention's chips, each its word and its count (R2.8: "All (57)", a chip at 0 its word
+    alone), All the others' sum, as the sidebar's badge; Sync's `n`, the sync problems the grid lists,
+    chosen, with its ▾: it opens a menu of All and each kind, and a kind chosen keeps its count. On
+    one line that scrolls sideways, as R.attention_filters's, the chosen chip in view. Returns where
+    the grid starts and the Sync chip's place."""
+    total = n + sum(k for _, k in OTHER_KINDS)
+    chips = [("All", total)] + list(OTHER_KINDS)
+    lab = R.chip_label(chosen, n)
+    cw = tw(lab, 12, 600) + 38
+    widths = [tw(R.chip_label(nm, k), 12, 500) + 18 + 8 for nm, k in chips]
+    cx = x - max(0, sum(widths) + cw - w)   # scrolled sideways as far as the chosen chip needs
+    p.save()
+    p.setClipRect(R.QRectF(x, y - 2, w, 32))
+    for nm, k in chips:
+        cx += R.chip(p, cx, y, R.chip_label(nm, k), "muted", "surface", 28, border="border", size=12, weight=500) + 8
+    p.restore()
     rect(p, cx, y, cw, 28, 14, "accentSoft")
-    text(p, cx + 10, y, chosen, 12, "text", 600, h=28)
+    text(p, cx + 10, y, lab, 12, "text", 600, h=28)
     icon(p, "chev_down", cx + cw - 15, y + 14, 11, "accentHi", 1.9)
     return y + 38, (cx, cw)
 
@@ -621,8 +634,9 @@ def app_window(p, probs, sel):
     R.header(p, "Needs attention", None, x1=x1, toggles=False, sort=None, search="Search", search_w=32)
     x0 = R.SIDE_W + 28
     gw = x1 - x0 - 28
-    gy, _ = sync_chips(p, x0, 72)
-    grid(p, x0, gy, gw, grid_rows(probs), sel, bottom=R.H - R.BAR_H - 12)
+    rows = grid_rows(probs)
+    gy, _ = sync_chips(p, x0, 72, gw, len(rows))
+    grid(p, x0, gy, gw, rows, sel, bottom=R.H - R.BAR_H - 12)
     py = 52
     panel(p, x1, py, PW, sel, sel["now"], h=R.H - R.BAR_H - py)
     R.window_buttons(p)
@@ -657,7 +671,7 @@ def draw(p, cid, name, fr):
         _, probs, sel, opt, menu_, hover, fill = fr["app"]
         label(p, AX, y, f"{screen} · Needs attention" + (f" · {opt}" if opt else ""), AW)
         rows = grid_rows(probs, fill)
-        gy, (cx, cw) = sync_chips(p, GX, TOP)
+        gy, (cx, cw) = sync_chips(p, GX, TOP, GW, len(rows))
         y = gy + grid(p, GX, gy, GW, rows, sel)
         _, at = panel(p, PX, TOP, PW, sel, sel["now"], h=BOTTOM - TOP, press=hover[0] if hover else None)
         tipw = hover[1] if hover else None
@@ -670,12 +684,12 @@ def draw(p, cid, name, fr):
         ph, at = panel(p, PX, TOP, PW, P, chosen, press=press)
         tipw = tip
         label(p, GX, y, f"Afterwards on {screen}", GW)
-        gy, _ = sync_chips(p, GX, TOP)
+        gy, _ = sync_chips(p, GX, TOP, GW, len(rows_a))
         if rows_a:
             y = gy + grid(p, GX, gy, GW, rows_a, nxt, bottom=BOTTOM - 150) + 12
         else:
             rect(p, GX, gy, GW, 52, 8, None, "border", dash=[3, 3])
-            para(p, GX + 14, gy + 8, GW - 28, after_note or "Nothing left to settle: Sync's chip and grid are gone.",
+            para(p, GX + 14, gy + 8, GW - 28, after_note or "Nothing left to settle: Sync's grid is empty.",
                  12.5, "muted")
             y = gy + 64
         if hist:
