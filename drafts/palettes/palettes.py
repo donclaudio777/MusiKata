@@ -9,6 +9,9 @@ import math
 STOPS = {
     "Neon": ("#22d3ee", "#a78bfa", "#f472b6", "#4ade80"),
     "Ocean": ("#3fe0d0", "#5aa9ff", "#7b7cf7", "#5eead4"),
+    "Cobalt": ("#8fd0ff", "#3390ff", "#3a48f5", "#8fd0ff"),
+    "Twilight": ("#2f8dff", "#7d6cff", "#dc7bff", "#6ea8ff"),
+    "Amethyst": ("#ecd0ff", "#bb66ff", "#6d3cf0", "#dcb0ff"),
     "Aurora": ("#86efac", "#2cc8bb", "#a07cf5", "#a3f0b5"),
     "Forest": ("#e0e38a", "#55bd74", "#159a94", "#d3e07a"),
     "Volt": ("#ff2d42", "#4179ff", "#2f4dff", "#ff2d42"),
@@ -17,10 +20,11 @@ STOPS = {
     "Sunset": ("#8b7bff", "#f272ae", "#ffb35c", "#ffb35c"),
     "Mono": ("#f8fafc", "#aab4c4", "#667287", "#e2e8f0"),
 }
-# a yellow dark enough for white paper turns olive, so the light theme's starts from a warmer one
+# a yellow dark enough for white paper turns olive, and a lilac grey, so the light theme's start from fuller ones
 WARM = {
     "Ember": {"cyan": "#ffa61a", "progress": "#ffa61a"},
     "Brass": {"cyan": "#e0a94a"},
+    "Amethyst": {"cyan": "#d08cff", "progress": "#c060ff"},
 }
 DARK = {"bg": "#0e1014", "side": "#12151b", "surface": "#171a21", "raised": "#1e222b"}
 LIGHT = {"bg": "#f7f8fa", "side": "#eef0f4", "surface": "#ffffff", "raised": "#ffffff"}
@@ -161,6 +165,21 @@ def palette(name):
     if name == "Mono":  # greys need their steps spread the other way on white
         li |= {"cyan": "#858f9f", "pink": "#2f3947", "progress": "#626c7a"}
     return d, li
+
+
+def icon_stops(name):
+    """The app's icon in a palette: a stop too pale for its white bars deepened until they show as
+    well as they do on today's cyan (1.8:1)."""
+    out = []
+    for h in STOPS[name][:3]:
+        L, C, H = lch(h)
+        C = C if name == "Mono" else max(C, 0.11)  # a pale cream or straw deepened goes grey
+        c = h
+        while ratio("#ffffff", c) < 1.8:
+            L -= 0.004
+            c = from_lch(L, C, H)
+        out.append(c)
+    return out
 
 
 def checks(name):

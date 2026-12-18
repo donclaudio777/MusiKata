@@ -17,7 +17,7 @@ from PySide6.QtGui import QColor, QGuiApplication, QImage, QLinearGradient, QPai
 OUT = Path(os.environ.get("MOCKUP_OUT", HERE))
 W, H, SCALE = R.W, R.H, 2
 BASE = dict(R.C)
-BRAND = {"cyan": "#22d3ee", "accent": "#a78bfa", "pink": "#f472b6"}
+SHOWN = ["Neon"]  # the palette in use
 LIGHT = {
     "bg": "#f7f8fa",
     "side": "#eef0f4",
@@ -44,6 +44,9 @@ NAMES = list(P.STOPS)
 WHAT = {
     "Neon": "today's, the default",
     "Ocean": "aqua, blue, indigo",
+    "Cobalt": "sky, blue, ultramarine",
+    "Twilight": "blue, indigo, purple",
+    "Amethyst": "lilac, purple, deep violet",
     "Aurora": "mint, teal, violet",
     "Forest": "straw, green, deep teal",
     "Volt": "red, blue, deep blue",
@@ -60,6 +63,7 @@ def mix(a, b, t):
 
 def use(name, light=False):
     """Every colour the renderer asks for, from here on, as `name` has it."""
+    SHOWN[0] = name
     R.C.clear()
     R.C.update(BASE)
     pal = P.palette(name)[1 if light else 0]
@@ -86,8 +90,10 @@ _grad = R.grad
 
 
 def grad(x1, y1, x2, y2, stops):
-    if len(stops) == 3 and stops[1][0] == 0.55:  # the app's own mark keeps its colours
-        stops = [(t, BRAND[c]) for t, c in stops]
+    if (
+        len(stops) == 3 and stops[1][0] == 0.55
+    ):  # the app's own mark: its icon in the palette, the same in both themes
+        stops = [(t, c) for (t, _), c in zip(stops, P.icon_stops(SHOWN[0]))]
     return _grad(x1, y1, x2, y2, stops)
 
 
@@ -119,107 +125,58 @@ remade(R.mini_analyzer, HUE)
 
 
 # ---------------------------------------------------------------- the picker
-def swatch(p, name, cx, cy, r=12, chosen=False, hover=False, light=False):
-    pal = P.palette(name)[1 if light else 0]
-    g = QLinearGradient(cx - r, cy, cx + r, cy)
-    for t, k in ((0, "cyan"), (0.5, "accent"), (1, "pink")):
-        g.setColorAt(t, QColor(pal[k]))
-    if chosen or hover:
-        p.setBrush(Qt.NoBrush)
-        p.setPen(QPen(R.col("text" if chosen else "borderStrong"), 2))
-        p.drawEllipse(QPointF(cx, cy), r + 4, r + 4)
-    p.setPen(Qt.NoPen)
-    p.setBrush(g)
-    p.drawEllipse(QPointF(cx, cy), r, r)
+COLS, GAP, CARD_H = 6, 10, 70
 
 
-def strip(p, name, x, y, w, h):
-    pal = P.palette(name)[0]
-    R.rect(
-        p,
-        x,
-        y,
-        w,
-        h,
-        h / 2,
-        _grad(x, 0, x + w, 0, [(0, pal["cyan"]), (0.5, pal["accent"]), (1, pal["pink"])]),
-    )
-
-
-PITCH = 34
-
-
-def swatches(p, right, cy, chosen, hover=None):
-    """A: one round swatch a palette, the chosen ringed and named beside them."""
-    x0 = right - 16 - PITCH * (len(NAMES) - 1)
+def cards(p, x, y, w, chosen, hover=None):
+    """A card a palette with a small waveform, in two rows of six, under the row's words. Returns
+    the cards' height and where the pointer is, if it is on one."""
+    cw, at = (w - (COLS - 1) * GAP) / COLS, None
     for i, n in enumerate(NAMES):
-        swatch(p, n, x0 + i * PITCH, cy, chosen=n == chosen, hover=n == hover)
-    R.text(p, x0 - 30 - 100, cy - 10, chosen, 12.5, "text", 600, w=100, h=20, align="right")
-    if hover:
-        hx = x0 + NAMES.index(hover) * PITCH
-        TIP[:] = [hx, cy, hover]  # drawn last, over the row under it
-
-
-def dropdown(p, right, cy, chosen, is_open=True):
-    """B: a button with the chosen palette's strip and name, opening a list of them all."""
-    w = 196
-    x = right - w
-    R.rect(p, x, cy - 16, w, 32, 8, "input", "accent" if is_open else "border")
-    strip(p, chosen, x + 12, cy - 5, 48, 10)
-    R.text(p, x + 72, cy - 16, chosen, 12.5, "text", 600, h=32)
-    R.icon(p, "chev_down", x + w - 18, cy, 12, "muted")
-    if not is_open:
-        return
-    mh = 12 + 30 * len(NAMES)
-    R.shadow(p, x, cy + 22, w, mh, 10)
-    R.rect(p, x, cy + 22, w, mh, 10, "raised", "borderStrong")
-    for i, n in enumerate(NAMES):
-        yy = cy + 28 + i * 30
-        if n == "Volt":
-            R.rect(p, x + 6, yy, w - 12, 30, 7, "hover")
-        strip(p, n, x + 16, yy + 10, 48, 10)
-        R.text(p, x + 76, yy, n, 12.5, "text", 600 if n == chosen else 400, h=30)
-        if n == chosen:
-            R.icon(p, "check", x + w - 22, yy + 15, 13, "accentHi", 2)
-
-
-def cards(p, x, y, w, chosen):
-    """C: a card a palette with a small waveform, in two rows of five, under the row's words."""
-    gap = 10
-    cw, ch = (w - 4 * gap) / 5, 70
-    for i, n in enumerate(NAMES):
-        cx, cy = x + (i % 5) * (cw + gap), y + (i // 5) * (ch + gap)
+        cx, cy = x + (i % COLS) * (cw + GAP), y + (i // COLS) * (CARD_H + GAP)
         on = n == chosen
-        R.rect(p, cx, cy, cw, ch, 10, "input", "accent" if on else "border", 1.8 if on else 1)
+        edge = "accent" if on else "borderStrong" if n == hover else "border"
+        R.rect(
+            p, cx, cy, cw, CARD_H, 10, "hover" if n == hover else "input", edge, 1.8 if on else 1
+        )
         pal = P.palette(n)[0]
         keep = {k: R.C[k] for k in ("cyan", "accent", "pink")}
         R.C.update({k: pal[k] for k in keep})
         R.waveform(p, cx + 12, cy + 8, cw - 24, 30, 0.75, seed=11)
         R.C.update(keep)
-        R.text(p, cx + 12, cy + 44, n, 12, "text" if on else "muted", 600, h=18)
+        R.text(p, cx + 12, cy + 44, n, 12, "text" if on or n == hover else "muted", 600, h=18)
         if on:
-            R.icon(p, "check", cx + cw - 18, cy + 53, 12, "accentHi", 2)
+            R.icon(p, "check", cx + cw - 16, cy + 53, 12, "accentHi", 2)
+        if n == hover:
+            at = (cx + cw * 0.62, cy + 34)
+    rows = -(-len(NAMES) // COLS)
+    return rows * CARD_H + (rows - 1) * GAP, at
 
 
-CHOSEN = ["Neon"]  # the palette the Settings screen shows chosen, and the swatch under the pointer
+CHOSEN = ["Neon"]  # the palette the Settings screen shows chosen, and the card under the pointer
 HOVER = [None]
-TIP = []
+POINTER = []
 SUB = "The visualizations, progress, buttons and selection."
-R.pal_row = lambda p, cx, cw: lambda v: swatches(p, cx + cw, v + 23, CHOSEN[0], HOVER[0])
+
+
+def pal_row(p, cx, cw, yy):
+    R.text(p, cx, yy, "Colour palette", 13.5, "text", 600)
+    R.text(p, cx, yy + 22, SUB, 12, "muted")
+    h, at = cards(p, cx, yy + 48, cw, CHOSEN[0], HOVER[0])
+    POINTER[:] = [at] if at else []
+    h += 48 + 14
+    R.line(p, cx, yy + h, cx + cw, yy + h, "border")
+    return h + 8
+
+
+R.pal_row = pal_row
 _src = inspect.getsource(R.s05_settings_appearance)
+_src = _src[: _src.index("    tip_y = yy")].replace("new=True); yy", "new=False); yy")
 _at = _src.index('    _h = row(yy, "Analyzer bands"')
-_src = (
-    _src[:_at]
-    + f'    _h = row(yy, "Colour palette", "{SUB}", pal_row(p, cx, cw), 400); yy += _h\n'
-    + _src[_at:]
-)
-_src = _src[: _src.index("    tip_y = yy")].replace(
-    "new=True); yy", "new=False); yy"
-)  # the rest scrolls below
-_src += (
-    '    row(yy, "Open on double-click", "A click selects a folder, album, artist or genre; a double click '
-    'opens it", switch, 36)\n    rect(p, x + w - 12, y + 70, 4, 600, 2, "borderStrong")\n'
-)
+_src = _src[:_at] + "    yy += pal_row(p, cx, cw, yy)\n" + _src[_at:]
+_at = _src.index("    yy = y + 110\n")  # the rows past the dialog's foot are scrolled to
+_src = _src[:_at] + "    p.save(); p.setClipRect(QRectF(x, y + 60, w, h - 62))\n" + _src[_at:]
+_src += '    p.restore()\n    rect(p, x + w - 12, y + 70, 4, 480, 2, "borderStrong")\n'
 exec(_src.replace("def s05_settings_appearance", "def settings_palette"), R.__dict__)
 
 
@@ -317,10 +274,13 @@ def parts(p, x, y, w, h, name, light=False):
     R.text(p, cx, by, "Find online…", 12.5, "accentHi", 600, h=32)
 
 
+GLANCE_H = 56 + 4 * 232 + 3 * 14 + 20
+
+
 def glance(light=False):
     def draw(p):
         use("Neon", light)
-        R.rect(p, 0, 0, W, H, 0, "bg")
+        R.rect(p, 0, 0, W, GLANCE_H, 0, "bg")
         R.text(
             p,
             24,
@@ -332,7 +292,7 @@ def glance(light=False):
             h=28,
         )
         gap = 14
-        cw, ch = (W - 48 - 2 * gap) / 3, (H - 56 - 20 - 2 * gap) / 3
+        cw, ch = (W - 48 - 2 * gap) / 3, 232
         for i, n in enumerate(NAMES):
             parts(p, 24 + (i % 3) * (cw + gap), 56 + (i // 3) * (ch + gap), cw, ch, n, light)
         use("Neon")
@@ -344,81 +304,28 @@ def picker(name, hover=None):
     def draw(p):
         use(name)
         CHOSEN[0], HOVER[0] = name, hover
-        TIP.clear()
         R.settings_palette(p)
-        if TIP:
-            hx, cy, words = TIP
-            R.tooltip(p, hx - 12, cy + 22, words)
-            R.pointer(p, hx + 3, cy + 3)
+        for at in POINTER:
+            R.pointer(p, *at)
 
     return draw
 
 
-def options(p):
-    """The picker three ways, as the rows of Settings › Appearance under Theme."""
-    use("Neon")
-    R.rect(p, 0, 0, W, H, 0, "bg")
-    ways = (
-        (
-            "A",
-            "Swatches",
-            "every palette in sight, one click; the chosen one's name beside them",
-            160,
-        ),
-        ("B", "List", "names and strips in a list; two clicks, and the row stays small", 400),
-        ("C", "Cards", "each palette on a small waveform; pushes the rows under it down", 300),
+# each palette's sheet keeps its number; P3 (the picker three ways) is in this branch's history
+NUMBER = {
+    n: i
+    for i, n in enumerate(
+        ("Ocean", "Aurora", "Forest", "Volt", "Brass", "Ember", "Sunset", "Mono"), 6
     )
-    cw = 636
-    y = 22
-    # A and C at the left, B at the right with room for its list
-    for (letter, nm, what, h), (x, y) in zip(ways, ((24, 70), (24, 290), (24, 70))):
-        if letter == "B":
-            x, w = 24 + 660, W - 48 - 660
-            y, h = 70, 440
-        else:
-            w = cw
-            y = 70 if letter == "A" else 330
-        R.text(p, x, y - 42, f"{letter}  {nm}", 16, "text", 700, h=22)
-        R.text(p, x, y - 19, what, 12, "muted", w=w, h=16)
-        R.rect(p, x, y + 6, w, h, 14, "surface", "border")
-        ix, iw = x + 22, w - 44
-        ty = y + 22
-        R.text(p, ix, ty, "Theme", 13.5, "text", 600)
-        R.text(
-            p,
-            ix,
-            ty + 22,
-            "Match system follows the system's light or dark."
-            if letter != "B"
-            else "Match system follows the system's.",
-            12,
-            "muted",
-            w=iw - 240,
-        )
-        sw = sum(R.tw(o, 12, 600) + 24 for o in ("Match system", "Dark", "Light")) + 6
-        R.seg_ctl(p, ix + iw - sw, ty + 8, ("Match system", "Dark", "Light"), 1, 30)
-        R.line(p, ix, ty + 54, ix + iw, ty + 54, "border")
-        ty += 62
-        R.text(p, ix, ty, "Colour palette", 13.5, "text", 600)
-        R.para(
-            p, ix, ty + 22, 236 if letter == "A" else 250 if letter == "B" else iw, SUB, 12, "muted"
-        )
-        if letter == "A":
-            swatches(p, ix + iw, ty + 23, "Neon")
-        elif letter == "B":
-            dropdown(p, ix + iw, ty + 23, "Neon")
-        else:
-            cards(p, ix, ty + 48, iw, "Neon")
-
-
+}
+NUMBER |= {"Cobalt": 16, "Twilight": 17, "Amethyst": 18}
 SHEETS = {
     "P1-settings-palette": (picker("Neon", "Sunset"), H),
     "P2-settings-palette-sunset": (picker("Sunset"), H),
-    "P3-picker-options": (options, 656),
-    "P4-palettes-dark": (glance(), H),
-    "P5-palettes-light": (glance(True), H),
+    "P4-palettes-dark": (glance(), GLANCE_H),
+    "P5-palettes-light": (glance(True), GLANCE_H),
 }
-SHEETS |= {f"P{6 + i}-{n.lower()}": (palette_sheet(n), SHEET_H) for i, n in enumerate(NAMES[1:])}
+SHEETS |= {f"P{i}-{n.lower()}": (palette_sheet(n), SHEET_H) for n, i in NUMBER.items()}
 SHEETS["P14-neon-today"] = (palette_sheet("Neon"), SHEET_H)
 
 

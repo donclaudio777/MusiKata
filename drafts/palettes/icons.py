@@ -12,27 +12,11 @@ from PySide6.QtCore import QRectF  # noqa: E402
 from PySide6.QtGui import QGuiApplication, QImage  # noqa: E402
 
 P, R = S.P, S.R
-LEAST = 1.8  # white bars on the tile: what today's icon has at its palest, its cyan
-
-
-def stops(name):
-    """The palette's three stops, one too pale for the white bars deepened until they show."""
-    out = []
-    for h in P.STOPS[name][:3]:
-        L, C, H = P.lch(h)
-        C = (
-            C if name == "Mono" else max(C, 0.11)
-        )  # a pale cream or straw deepened goes grey without it
-        c = h
-        while P.ratio("#ffffff", c) < LEAST:
-            L -= 0.004
-            c = P.from_lch(L, C, H)
-        out.append(c)
-    return out
+HEIGHT = 76 + 4 * 200 + 3 * 14 + 26
 
 
 def app(p, name, x, y, s):
-    app_icon.STOPS = tuple(zip((0.0, 0.55, 1.0), stops(name)))
+    app_icon.STOPS = tuple(zip((0.0, 0.55, 1.0), P.icon_stops(name)))
     p.drawImage(QRectF(x, y, s, s), QImage.fromData(app_icon.png(round(s * S.SCALE))))
 
 
@@ -52,7 +36,7 @@ def others(p, x, y, s, gap, glyphs=("folders", "song", "tag", "globe", "gear")):
 
 def draw(p):
     S.use("Neon")
-    R.rect(p, 0, 0, S.W, 730, 0, "bg")
+    R.rect(p, 0, 0, S.W, HEIGHT, 0, "bg")
     R.text(p, 24, 14, "The app's icon in each palette", 18, "text", 700, h=28)
     R.text(
         p,
@@ -90,6 +74,4 @@ def draw(p):
 
 if __name__ == "__main__":
     QGuiApplication(sys.argv[:1])
-    for n in S.NAMES:
-        print(n, stops(n), [a == b for a, b in zip(stops(n), P.STOPS[n])])
-    S.save("P15-app-icons", draw, 730)
+    S.save("P15-app-icons", draw, HEIGHT)
