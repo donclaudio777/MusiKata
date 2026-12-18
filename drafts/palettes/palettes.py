@@ -11,7 +11,7 @@ STOPS = {
     "Ocean": ("#3fe0d0", "#5aa9ff", "#7b7cf7", "#5eead4"),
     "Aurora": ("#86efac", "#2cc8bb", "#a07cf5", "#a3f0b5"),
     "Forest": ("#e0e38a", "#55bd74", "#159a94", "#d3e07a"),
-    "Volt": ("#faf04a", "#a5dc35", "#1fc4e0", "#faf04a"),
+    "Volt": ("#ff2d42", "#4179ff", "#2f4dff", "#ff2d42"),
     "Brass": ("#fbeec4", "#d6ab55", "#b3683c", "#f3d58a"),
     "Ember": ("#ffd84d", "#fb8a45", "#e23d4f", "#ffc53d"),
     "Sunset": ("#8b7bff", "#f272ae", "#ffb35c", "#ffb35c"),
@@ -19,7 +19,6 @@ STOPS = {
 }
 # a yellow dark enough for white paper turns olive, so the light theme's starts from a warmer one
 WARM = {
-    "Volt": {"cyan": "#f0a800", "progress": "#7fb800"},
     "Ember": {"cyan": "#ffa61a", "progress": "#ffa61a"},
     "Brass": {"cyan": "#e0a94a"},
 }

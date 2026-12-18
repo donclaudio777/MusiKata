@@ -46,7 +46,7 @@ WHAT = {
     "Ocean": "aqua, blue, indigo",
     "Aurora": "mint, teal, violet",
     "Forest": "straw, green, deep teal",
-    "Volt": "yellow, lime, cyan",
+    "Volt": "red, blue, deep blue",
     "Brass": "cream, gold, bronze",
     "Ember": "yellow, orange, red",
     "Sunset": "violet, pink, apricot",
