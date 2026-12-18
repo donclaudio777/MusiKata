@@ -5,8 +5,9 @@ python palettes.py prints the table and fails where a contrast is under what R18
 
 import math
 
-# name: start, accent (middle), end, progress; the first is today's, by hand in Theme.qml
+# name: start, accent (middle), end, progress; the first is the default; Neon is today's, by hand in Theme.qml
 STOPS = {
+    "Ember": ("#ffd84d", "#fb8a45", "#e23d4f", "#ffc53d"),
     "Neon": ("#22d3ee", "#a78bfa", "#f472b6", "#4ade80"),
     "Ocean": ("#3fe0d0", "#5aa9ff", "#7b7cf7", "#5eead4"),
     "Cobalt": ("#8fd0ff", "#3390ff", "#3a48f5", "#8fd0ff"),
@@ -16,7 +17,6 @@ STOPS = {
     "Forest": ("#e0e38a", "#55bd74", "#159a94", "#d3e07a"),
     "Volt": ("#ff2d42", "#4179ff", "#2f4dff", "#ff2d42"),
     "Brass": ("#fbeec4", "#d6ab55", "#b3683c", "#f3d58a"),
-    "Ember": ("#ffd84d", "#fb8a45", "#e23d4f", "#ffc53d"),
     "Sunset": ("#8b7bff", "#f272ae", "#ffb35c", "#ffb35c"),
     "Mono": ("#f8fafc", "#aab4c4", "#667287", "#e2e8f0"),
 }
@@ -258,6 +258,165 @@ def cvd(name):
     }
 
 
+# the Genres tiles' eight in each palette: its own colours, then others of its mood, far enough apart to
+# tell as a tile draws them (a 30 % tint on the window's ground)
+TILES = {
+    "Neon": (
+        "#a78bfa",
+        "#22d3ee",
+        "#fbbf24",
+        "#f472b6",
+        "#34d399",
+        "#ff5a4f",
+        "#4f83ff",
+        "#b5e655",
+    ),
+    "Ocean": (
+        "#3fe0d0",
+        "#5aa9ff",
+        "#7b7cf7",
+        "#2fae6f",
+        "#c9a3ff",
+        "#ecd9a0",
+        "#ff8f78",
+        "#2d62d8",
+    ),
+    "Cobalt": (
+        "#8fd0ff",
+        "#3390ff",
+        "#3a48f5",
+        "#17b3b0",
+        "#9a6bff",
+        "#ecd8ae",
+        "#6ff0b4",
+        "#e07dff",
+    ),
+    "Twilight": (
+        "#2f8dff",
+        "#7d6cff",
+        "#dc7bff",
+        "#ff6f9f",
+        "#2cc3cf",
+        "#9a2ff0",
+        "#ffb08c",
+        "#c3ceff",
+    ),
+    "Amethyst": (
+        "#ecd0ff",
+        "#bb66ff",
+        "#6d3cf0",
+        "#f04fc0",
+        "#ff9cb4",
+        "#7f9bff",
+        "#b02a68",
+        "#d8b48c",
+    ),
+    "Aurora": (
+        "#86efac",
+        "#2cc8bb",
+        "#a07cf5",
+        "#4fb0ff",
+        "#d6ee6a",
+        "#f58ad0",
+        "#2b9a4e",
+        "#4a5cf0",
+    ),
+    "Forest": (
+        "#e0e38a",
+        "#55bd74",
+        "#159a94",
+        "#8d9a1f",
+        "#b9743f",
+        "#c94a70",
+        "#93c9e0",
+        "#f0a03c",
+    ),
+    "Volt": (
+        "#ff2d42",
+        "#4179ff",
+        "#9a4dff",
+        "#f546b4",
+        "#2fd4ff",
+        "#ff8a2e",
+        "#b9c6e6",
+        "#ffdb3d",
+    ),
+    "Brass": (
+        "#fbeec4",
+        "#d6ab55",
+        "#b3683c",
+        "#4fae98",
+        "#b03a3a",
+        "#8c9638",
+        "#8a9fbe",
+        "#e88fa8",
+    ),
+    "Ember": (
+        "#ffd84d",
+        "#fb8a45",
+        "#e23d4f",
+        "#d63aa6",
+        "#8f4fd0",
+        "#9ea32e",
+        "#f6e0bd",
+        "#5f86c9",
+    ),
+    "Sunset": (
+        "#8b7bff",
+        "#f272ae",
+        "#ffb35c",
+        "#ff6a5a",
+        "#ffe694",
+        "#a63fd0",
+        "#5aa0ea",
+        "#b02c5c",
+    ),
+    "Mono": (
+        "#f8fafc",
+        "#aab4c4",
+        "#667287",
+        "#cfa878",
+        "#7fbf95",
+        "#6b93d6",
+        "#b787d0",
+        "#cf7f7f",
+    ),
+}
+
+
+def tiles(name, light=False):
+    if not light:
+        return list(TILES[name])
+    # on white they keep their order from pale to deep, all deeper and the pale ones fuller; Mono's
+    # white is its near black there, as its steps spread the other way
+    out = []
+    for h in TILES[name]:
+        L, C, H = lch(h)
+        if name == "Mono":
+            out.append("#2f3947" if h == "#f8fafc" else from_lch(L * 0.80, C * 1.25, H))
+        else:
+            out.append(from_lch(L * 0.82, max(C, 0.10) * 1.1, H))
+    return out
+
+
+def tinted(c, bg, a=0.30):
+    return hexa([y + (x - y) * a for x, y in zip(rgb(c), rgb(bg))])
+
+
+def tile_checks(name):
+    out = []
+    for light, bg, muted in ((False, DARK["bg"], "#c9cdd8"), (True, LIGHT["bg"], "#2b2f3a")):
+        t = [tinted(c, bg) for c in tiles(name, light)]
+        d = min(
+            (100 * math.dist(lab(a), lab(b)), i, j)
+            for i, a in enumerate(t)
+            for j, b in enumerate(t)
+            if i < j
+        )
+        out.append((d, min(ratio(muted, c) for c in t)))
+    return out
+
+
 if __name__ == "__main__":
     bad = 0
     for n in STOPS:
@@ -268,5 +427,9 @@ if __name__ == "__main__":
             if r < least:
                 bad += 1
                 print(f"  UNDER {what}: {r:.2f} < {least}")
+        for th, ((d, i, j), r) in zip(("dark", "light"), tile_checks(n)):
+            print(
+                f"  tiles {th}: nearest two {d:.1f} apart ({TILES[n][i]}, {TILES[n][j]}), small text {r:.1f}:1"
+            )
         print("  least:", min((round(r / least, 2), what) for what, r, least in checks(n)))
     raise SystemExit(bad > 0)

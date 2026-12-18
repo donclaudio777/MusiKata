@@ -54,8 +54,16 @@ def draw(p):
         R.rect(p, x, y, cw, ch, 14, "surface", "border")
         app(p, n, x + 18, y + 18, 128)
         R.text(p, x + 18, y + 156, n, 15, "text", 700, h=24)
-        if n == "Neon":
-            R.text(p, x + 18 + R.tw(n, 15, 700) + 10, y + 157, "today's", 12, "muted", h=22)
+        if n in ("Ember", "Neon"):
+            R.text(
+                p,
+                x + 18 + R.tw(n, 15, 700) + 10,
+                y + 157,
+                "the system's" if n == "Ember" else "today's",
+                12,
+                "muted",
+                h=22,
+            )
         bx, bw = x + 164, cw - 164 - 18
         R.rect(p, bx, y + 18, bw, 48, 8, "#1b1f2a", "borderStrong")
         ax = others(p, bx + (bw - 6 * 28 - 5 * 8) / 2, y + 28, 28, 8)

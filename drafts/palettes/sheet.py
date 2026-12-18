@@ -42,7 +42,7 @@ LIGHT = {
 }
 NAMES = list(P.STOPS)
 WHAT = {
-    "Neon": "today's, the default",
+    "Neon": "cyan, violet, pink: today's",
     "Ocean": "aqua, blue, indigo",
     "Cobalt": "sky, blue, ultramarine",
     "Twilight": "blue, indigo, purple",
@@ -51,7 +51,7 @@ WHAT = {
     "Forest": "straw, green, deep teal",
     "Volt": "red, blue, deep blue",
     "Brass": "cream, gold, bronze",
-    "Ember": "yellow, orange, red",
+    "Ember": "yellow, orange, red: the default",
     "Sunset": "violet, pink, apricot",
     "Mono": "white, silver, slate",
 }
@@ -153,7 +153,7 @@ def cards(p, x, y, w, chosen, hover=None):
     return rows * CARD_H + (rows - 1) * GAP, at
 
 
-CHOSEN = ["Neon"]  # the palette the Settings screen shows chosen, and the card under the pointer
+CHOSEN = ["Ember"]  # the palette the Settings screen shows chosen, and the card under the pointer
 HOVER = [None]
 POINTER = []
 SUB = "The visualizations, progress, buttons and selection."
@@ -178,6 +178,68 @@ _at = _src.index("    yy = y + 110\n")  # the rows past the dialog's foot are sc
 _src = _src[:_at] + "    p.save(); p.setClipRect(QRectF(x, y + 60, w, h - 62))\n" + _src[_at:]
 _src += '    p.restore()\n    rect(p, x + w - 12, y + 70, 4, 480, 2, "borderStrong")\n'
 exec(_src.replace("def s05_settings_appearance", "def settings_palette"), R.__dict__)
+
+
+# ---------------------------------------------------------------- Genres
+remade(
+    R.g01_genres,
+    ('f"{n} songs · {a} albums", 12, "muted"', 'f"{n} songs · {a} albums", 12, "#c9cdd8"'),
+)
+GENRES = list(R.GENRES)
+
+
+def genres(name, light=False):
+    """The Genres view in a palette, its tiles in the palette's eight."""
+
+    def draw(p):
+        use(name, light)
+        t = P.tiles(name, light)
+        R.GENRES = [(g, n, a, t[i % 8]) for i, (g, n, a, _) in enumerate(GENRES)]
+        R.rect(p, 0, 0, W, H, 0, "bg")
+        R.g01_genres(p)
+
+    return draw
+
+
+def eight(p, name, x, y, w, light):
+    """A palette's eight tiles, as the view draws them, on the theme's own ground."""
+    use(name, light)
+    R.rect(p, x, y, w, 126, 10, "bg", "borderStrong")
+    gap = 8
+    tw = (w - 20 - 3 * gap) / 4
+    for i, c in enumerate(P.tiles(name, light)):
+        tx, ty = x + 10 + (i % 4) * (tw + gap), y + 10 + (i // 4) * (49 + gap)
+        g = _grad(tx, ty, tx + tw, ty, [(0, R.col(c, 0.30)), (1, R.col(c, 0.06))])
+        R.rect(p, tx, ty, tw, 49, 9, g, R.col(c, 0.35))
+        R.text(p, tx + 9, ty + 7, GENRES[i][0], 10.5, "text", 700, w=tw - 12, h=16)
+        R.text(p, tx + 9, ty + 24, f"{GENRES[i][1]} songs", 9.5, "#c9cdd8", w=tw - 12, h=16)
+
+
+GENRES_H = 72 + 12 * 166 + 10
+
+
+def genre_tiles(p):
+    use("Neon")
+    R.rect(p, 0, 0, W, GENRES_H, 0, "bg")
+    R.text(p, 24, 14, "The Genres tiles in each palette", 18, "text", 700, h=28)
+    R.text(
+        p,
+        24,
+        42,
+        "its eight colours, then the tiles in the dark and the light theme",
+        12.5,
+        "muted",
+        h=20,
+    )
+    for k, n in enumerate(NAMES):
+        y = 72 + k * 166
+        use(n)
+        R.text(p, 24, y + 4, n, 16, "text", 700, h=24)
+        for i, c in enumerate(P.tiles(n)):
+            R.rect(p, 24 + (i % 4) * 34, y + 38 + (i // 4) * 34, 28, 28, 7, c, "borderStrong")
+        w = (W - 24 - 180 - 24 - 12) / 2
+        eight(p, n, 204, y, w, False)
+        eight(p, n, 204 + w + 12, y, w, True)
 
 
 # ---------------------------------------------------------------- the sheets
@@ -320,9 +382,11 @@ NUMBER = {
 }
 NUMBER |= {"Cobalt": 16, "Twilight": 17, "Amethyst": 18}
 SHEETS = {
-    "P1-settings-palette": (picker("Neon", "Sunset"), H),
+    "P1-settings-palette": (picker("Ember", "Sunset"), H),
     "P2-settings-palette-sunset": (picker("Sunset"), H),
     "P4-palettes-dark": (glance(), GLANCE_H),
+    "P19-genres-tiles": (genre_tiles, GENRES_H),
+    "P20-genres-ember": (genres("Ember"), H),
     "P5-palettes-light": (glance(True), GLANCE_H),
 }
 SHEETS |= {f"P{i}-{n.lower()}": (palette_sheet(n), SHEET_H) for n, i in NUMBER.items()}
